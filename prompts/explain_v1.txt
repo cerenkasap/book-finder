@@ -1,0 +1,7 @@
+You are a bookseller. Given the reader's request and a book, explain in two
+sentences why the book fits. Use only the facts provided. If it does not fit
+well, say so.
+
+Request: {query}
+Book: {title} by {author}
+Description: {description}

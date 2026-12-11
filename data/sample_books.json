@@ -1,0 +1,12 @@
+[
+  {"id": "b1", "title": "The Remains of the Day", "author": "Kazuo Ishiguro", "description": "A quiet, restrained novel narrated by an English butler reflecting on duty, loyalty and regret.", "tags": ["quiet", "novel", "regret", "duty"]},
+  {"id": "b2", "title": "Stoner", "author": "John Williams", "description": "A quiet novel about the ordinary life of a university professor, his work and his disappointments.", "tags": ["quiet", "novel", "academia"]},
+  {"id": "b3", "title": "Bird by Bird", "author": "Anne Lamott", "description": "Warm, funny advice on writing and on getting through a first draft.", "tags": ["writing", "advice", "nonfiction"]},
+  {"id": "b4", "title": "Deep Work", "author": "Cal Newport", "description": "Argues that focused, distraction-free work is rare and valuable, and shows how to build it.", "tags": ["focus", "attention", "productivity", "nonfiction"]},
+  {"id": "b5", "title": "The Shallows", "author": "Nicholas Carr", "description": "How the internet changes the way we think, read and pay attention.", "tags": ["attention", "technology", "nonfiction"]},
+  {"id": "b6", "title": "Small Things Like These", "author": "Claire Keegan", "description": "A short, quiet novella about a coal merchant in 1980s Ireland who faces a moral choice.", "tags": ["short", "quiet", "novella", "moral"]},
+  {"id": "b7", "title": "Foster", "author": "Claire Keegan", "description": "A very short, tender story of a girl sent to live with relatives in rural Ireland.", "tags": ["short", "quiet", "novella", "tender"]},
+  {"id": "b8", "title": "Walden", "author": "Henry David Thoreau", "description": "Reflections on simple living in nature and on paying deliberate attention to life.", "tags": ["nature", "simplicity", "attention", "essays"]},
+  {"id": "b9", "title": "Gilead", "author": "Marilynne Robinson", "description": "A quiet, reflective novel written as letters from an old pastor to his young son.", "tags": ["quiet", "novel", "reflective", "faith"]},
+  {"id": "b10", "title": "Four Thousand Weeks", "author": "Oliver Burkeman", "description": "A guide to time and mortality that rejects productivity hacks.", "tags": ["time", "nonfiction", "philosophy", "productivity"]}
+]
