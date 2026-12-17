@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book Finder · I finished a book</title>
+<style>
+  :root { color-scheme: light dark; --accent: #4f6bed; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 2rem; }
+  label { display: block; margin-top: .8rem; font-weight: 600; font-size: .9rem; }
+  input, textarea, select { width: 100%; box-sizing: border-box; padding: .5rem; font: inherit;
+    border: 1px solid #8884; border-radius: 6px; background: transparent; }
+  button { margin-top: 1rem; padding: .6rem 1.2rem; font: inherit; border: 0; border-radius: 6px;
+    background: var(--accent); color: white; cursor: pointer; }
+  .row { display: flex; gap: .8rem; } .row > div { flex: 1; }
+  #status { margin-top: 1rem; min-height: 1.5rem; }
+  ul { padding-left: 1.2rem; } li { margin: .3rem 0; } small { opacity: .7; }
+  details { margin-top: 2rem; }
+</style>
+</head>
+<body>
+<h1>📚 I finished a book</h1>
+
+<form id="finished">
+  <label for="title">Title</label>
+  <input id="title" name="title" required maxlength="300">
+  <label for="author">Author</label>
+  <input id="author" name="author" required maxlength="200">
+  <div class="row">
+    <div>
+      <label for="finished_on">Finished on</label>
+      <input id="finished_on" name="finished_on" type="date">
+    </div>
+    <div>
+      <label for="rating">Rating</label>
+      <select id="rating" name="rating">
+        <option value="">–</option>
+        <option>5</option><option>4</option><option>3</option><option>2</option><option>1</option>
+      </select>
+    </div>
+  </div>
+  <label for="notes">Notes</label>
+  <textarea id="notes" name="notes" rows="3" maxlength="2000"></textarea>
+  <button type="submit">Save</button>
+</form>
+<div id="status" role="status"></div>
+
+<h2>Recently finished</h2>
+<ul id="recent"></ul>
+
+<details>
+  <summary>Import from Goodreads or StoryGraph</summary>
+  <form id="import">
+    <label for="csv">CSV export</label>
+    <input id="csv" type="file" accept=".csv,text/csv" required>
+    <button type="submit">Import</button>
+  </form>
+</details>
+
+<details>
+  <summary>API key</summary>
+  <label for="apikey">Stored only in this browser</label>
+  <input id="apikey" type="password" autocomplete="off">
+</details>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const status = (msg) => { $("status").textContent = msg; };
+$("finished_on").valueAsDate = new Date();
+$("apikey").value = localStorage.getItem("bookfinder_api_key") || "";
+$("apikey").addEventListener("change", (e) => localStorage.setItem("bookfinder_api_key", e.target.value));
+const headers = () => {
+  const key = localStorage.getItem("bookfinder_api_key");
+  return key ? { "X-API-Key": key } : {};
+};
+
+async function loadRecent() {
+  const res = await fetch("/finished?limit=10");
+  const list = $("recent");
+  list.replaceChildren();
+  for (const b of await res.json()) {
+    const li = document.createElement("li");
+    li.textContent = `${b.title} — ${b.author} `;
+    const meta = document.createElement("small");
+    meta.textContent = `${b.finished_on}${b.rating ? " · " + "★".repeat(b.rating) : ""}`;
+    li.append(meta);
+    list.append(li);
+  }
+}
+
+$("finished").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  for (const k of ["rating", "notes", "finished_on"]) if (!data[k]) delete data[k];
+  if (data.rating) data.rating = Number(data.rating);
+  data.source = "form";
+  const res = await fetch("/finished", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers() },
+    body: JSON.stringify(data),
+  });
+  if (res.ok) {
+    const body = await res.json();
+    status(body.created ? `Saved "${body.book.title}" ✓` : `"${body.book.title}" was already logged.`);
+    e.target.reset();
+    $("finished_on").valueAsDate = new Date();
+    loadRecent();
+  } else {
+    status(res.status === 401 ? "Wrong or missing API key." : `Error ${res.status}`);
+  }
+});
+
+$("import").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = new FormData();
+  form.append("file", $("csv").files[0]);
+  status("Importing…");
+  const res = await fetch("/finished/import", { method: "POST", headers: headers(), body: form });
+  const body = await res.json();
+  if (res.ok) {
+    status(`Imported ${body.imported} from ${body.format} (${body.duplicates} already logged, ${body.skipped} not marked read).`);
+    loadRecent();
+  } else {
+    status(res.status === 401 ? "Wrong or missing API key." : `Error: ${body.detail}`);
+  }
+});
+
+loadRecent();
+</script>
+</body>
+</html>

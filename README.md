@@ -29,12 +29,32 @@ curl "localhost:8000/search?q=quiet+short+novella"
 docker compose up --build
 ```
 
+## Reading log
+
+Log books you finish; step 2 turns this history into recommendations.
+
+- Open `http://localhost:8000/` for a small form (works on a phone), or call the API:
+
+```bash
+curl -X POST localhost:8000/finished -H 'Content-Type: application/json' \
+  -d '{"title": "Stoner", "author": "John Williams", "rating": 5}'
+curl localhost:8000/finished
+```
+
+- Import your history from a Goodreads or StoryGraph CSV export (form, or
+  `curl -F file=@goodreads_library_export.csv localhost:8000/finished/import`).
+  Only books marked read are imported, and re-importing is safe.
+- Storage: set `BOOKFINDER_DATABASE_URL` (local Docker Postgres or Neon, see `.env.example`).
+  Without it the log lives in memory. `docker compose up` starts Postgres for you.
+- Once deployed, set `BOOKFINDER_API_KEY`; writes then need an `X-API-Key` header
+  (the form stores it in your browser).
+
 ## Quality gate (same as CI)
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
 uv run ty check src
-uv run pytest
+uv run pytest   # Postgres tests run when BOOKFINDER_TEST_DATABASE_URL is set
 uv run python evals/run_eval.py --k 5 --min-recall 0.6
 ```
 

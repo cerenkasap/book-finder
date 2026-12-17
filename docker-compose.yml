@@ -5,10 +5,33 @@ services:
       - "8000:8000"
     environment:
       BOOKFINDER_DATA_PATH: /app/data/sample_books.json
+      BOOKFINDER_DATABASE_URL: postgresql://bookfinder:bookfinder@db:5432/bookfinder
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s
       timeout: 3s
       retries: 3
-  # v1.5: add postgres (pgvector) here
+  # Local Postgres. In the cloud, point BOOKFINDER_DATABASE_URL at Neon instead.
+  # pgvector image now so step 2 (recommendations) needs no image change.
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: bookfinder
+      POSTGRES_PASSWORD: bookfinder
+      POSTGRES_DB: bookfinder
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bookfinder"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
   # v2:   add ingest worker and agent service here
+
+volumes:
+  pgdata:
