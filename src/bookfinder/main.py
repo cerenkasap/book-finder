@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from bookfinder.config import settings
+from bookfinder.covers import fill_spine_colors
 from bookfinder.hardcover import (
     HardcoverClient,
     HardcoverError,
@@ -98,6 +99,10 @@ def run_sync(
         raise
     status.last_result, status.last_error = result, None
     ping_heartbeat(settings.heartbeat_url, result)
+    try:
+        fill_spine_colors(log)
+    except Exception:  # cosmetic; never fail a sync over it
+        logger.exception("cover colours failed")
     return result
 
 
@@ -242,6 +247,7 @@ class PublicBook(BaseModel):
     cover_url: str | None
     genres: list[str]
     description: str | None
+    spine_color: str | None
 
 
 class PublicSuggestion(BaseModel):
@@ -300,6 +306,7 @@ def build_shelf(log: ReadingLog, suggestions: SuggestionStore) -> ShelfResponse:
                 cover_url=public_cover(b),
                 genres=b.genres,
                 description=b.description,
+                spine_color=b.spine_color or None,
             )
             for b in books
         ],
