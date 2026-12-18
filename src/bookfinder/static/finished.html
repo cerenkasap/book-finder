@@ -100,6 +100,9 @@
   .desc { margin-top: 1rem; font-size: .95rem; max-height: 14rem; overflow: auto; }
   .note { margin-top: .8rem; padding: .7rem .9rem; background: var(--accent-soft); border-radius: 10px; font-size: .95rem; }
 
+  .sugg { display: flex; gap: .8rem; align-items: flex-start; padding: .8rem 0; border-top: 1px solid var(--line); }
+  .sugg > div { flex: 1; } .sugg .who { color: var(--muted); font-size: .88rem; }
+  .sugg button { padding: .35rem .8rem; font-size: .88rem; }
   .toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--text); color: var(--bg);
     padding: .7rem 1.1rem; border-radius: 999px; box-shadow: var(--shadow); z-index: 20; font-size: .95rem; max-width: calc(100% - 2rem); }
   @media (max-width: 34rem) {
@@ -132,6 +135,9 @@
       <div class="menu">
         <button class="btn-ghost" id="menu-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="More options">⋯</button>
         <div class="menu-list" id="menu" hidden>
+          <button type="button" id="open-shelf">View my public shelf ↗</button>
+          <button type="button" id="open-suggestions">Book suggestions from visitors</button>
+          <button type="button" id="blog-sync">Import quotes from my blog</button>
           <button type="button" id="full-sync">Re-sync everything from Hardcover</button>
           <button type="button" id="lock-btn">Lock (forget password on this device)</button>
         </div>
@@ -192,6 +198,15 @@
     <div class="note" id="d-notes" hidden></div>
     <div class="desc" id="d-desc"></div>
     <div class="dlg-actions"><button class="btn-ghost" type="button" id="d-close">Close</button></div>
+  </div>
+</dialog>
+
+<dialog id="sugg-dlg">
+  <div class="dlg">
+    <h2>Suggestions from visitors</h2>
+    <p class="meta" style="color:var(--muted);margin:.2rem 0 1rem">Approved ones appear on your public shelf.</p>
+    <div id="sugg-list"></div>
+    <div class="dlg-actions"><button class="btn-ghost" type="button" id="sugg-close">Close</button></div>
   </div>
 </dialog>
 
@@ -410,6 +425,41 @@ async function doSync(full) {
     }
   } catch (_) { /* locked */ } finally { btn.disabled = false; btn.textContent = "↻ Sync"; }
 }
+$("open-shelf").onclick = () => window.open("/shelf", "_blank", "noopener");
+$("blog-sync").onclick = async () => {
+  toast("Importing quotes…");
+  try {
+    const res = await api("/sync/blog", { method: "POST" });
+    const body = await res.json();
+    toast(res.ok ? `Imported ${body.quotes} quotes from ${body.posts} posts ✓` : `Import failed: ${body.detail}`);
+  } catch (_) { /* locked */ }
+};
+async function loadSuggestions() {
+  const res = await api("/suggestions");
+  const items = await res.json();
+  const list = $("sugg-list");
+  if (!items.length) { list.textContent = "No new suggestions."; return; }
+  list.replaceChildren(...items.map((s) => {
+    const row = document.createElement("div"); row.className = "sugg";
+    const info = document.createElement("div");
+    const t = document.createElement("div"); t.textContent = s.title + (s.author ? ` by ${s.author}` : "");
+    const w = document.createElement("div"); w.className = "who";
+    w.textContent = [s.suggested_by && `from ${s.suggested_by}`, s.message && `“${s.message}”`].filter(Boolean).join(" · ");
+    info.append(t, w);
+    const act = (label, action, cls) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = label;
+      b.onclick = async () => { await api(`/suggestions/${s.id}/${action}`, { method: "POST" }); loadSuggestions(); };
+      return b;
+    };
+    row.append(info, act("Approve", "approve", "btn-primary"), act("Dismiss", "dismiss", "btn-ghost"));
+    return row;
+  }));
+}
+$("open-suggestions").onclick = async () => {
+  $("sugg-list").textContent = "Loading…"; $("sugg-dlg").showModal();
+  try { await loadSuggestions(); } catch (_) { $("sugg-dlg").close(); }
+};
+$("sugg-close").onclick = () => $("sugg-dlg").close();
 $("sync-btn").onclick = () => doSync(false);
 $("full-sync").onclick = () => { $("menu").hidden = true; doSync(true); };
 $("menu-btn").onclick = (e) => {
