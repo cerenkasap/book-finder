@@ -41,9 +41,13 @@ curl -X POST localhost:8000/finished -H 'Content-Type: application/json' \
 curl localhost:8000/finished
 ```
 
-- Import your history from a Goodreads or StoryGraph CSV export (form, or
-  `curl -F file=@goodreads_library_export.csv localhost:8000/finished/import`).
-  Only books marked read are imported, and re-importing is safe.
+- **Sync from [Hardcover](https://hardcover.app):** mark a book Read in the Hardcover app and
+  it lands here. Create a token in Hardcover (Settings > Hardcover API) with only the
+  `read:me:content`, `read:library` and `read:catalog:data` scopes, then set
+  `BOOKFINDER_HARDCOVER_TOKEN`. Sync with the form's "Sync now" button or
+  `curl -X POST localhost:8000/sync/hardcover`, or set `BOOKFINDER_HARDCOVER_SYNC_MINUTES`
+  to sync on a timer. The first run pulls your whole history (Goodreads imports included);
+  later runs fetch only what changed.
 - Storage: set `BOOKFINDER_DATABASE_URL` (local Docker Postgres or Neon, see `.env.example`).
   Without it the log lives in memory. `docker compose up` starts Postgres for you.
 - Once deployed, set `BOOKFINDER_API_KEY`; writes then need an `X-API-Key` header

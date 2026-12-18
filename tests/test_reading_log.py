@@ -1,5 +1,4 @@
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,7 +6,6 @@ from fastapi.testclient import TestClient
 from bookfinder.config import settings
 from bookfinder.main import app
 
-FIXTURES = Path(__file__).parent / "fixtures"
 STONER = {"title": "Stoner", "author": "John Williams", "finished_on": "2024-03-10", "rating": 5}
 
 
@@ -54,15 +52,5 @@ def test_api_key_required_when_set(client: TestClient, monkeypatch: pytest.Monke
     assert ok.status_code == 201
 
 
-def test_csv_import_is_idempotent(client: TestClient) -> None:
-    csv_bytes = (FIXTURES / "goodreads.csv").read_bytes()
-    first = client.post("/finished/import", files={"file": ("gr.csv", csv_bytes, "text/csv")})
-    assert first.json() == {"format": "goodreads", "imported": 2, "duplicates": 0, "skipped": 1}
-    again = client.post("/finished/import", files={"file": ("gr.csv", csv_bytes, "text/csv")})
-    assert again.json()["imported"] == 0
-    assert again.json()["duplicates"] == 2
-
-
-def test_import_rejects_unknown_csv(client: TestClient) -> None:
-    res = client.post("/finished/import", files={"file": ("x.csv", b"a,b\n1,2\n", "text/csv")})
-    assert res.status_code == 422
+def test_sync_needs_token(client: TestClient) -> None:
+    assert client.post("/sync/hardcover").status_code == 503

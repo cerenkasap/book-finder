@@ -50,12 +50,9 @@
 <ul id="recent"></ul>
 
 <details>
-  <summary>Import from Goodreads or StoryGraph</summary>
-  <form id="import">
-    <label for="csv">CSV export</label>
-    <input id="csv" type="file" accept=".csv,text/csv" required>
-    <button type="submit">Import</button>
-  </form>
+  <summary>Sync from Hardcover</summary>
+  <p><small>Pulls books you marked Read in Hardcover. Runs automatically if the server is set up for it.</small></p>
+  <button id="sync" type="button">Sync now</button>
 </details>
 
 <details>
@@ -111,15 +108,12 @@ $("finished").addEventListener("submit", async (e) => {
   }
 });
 
-$("import").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const form = new FormData();
-  form.append("file", $("csv").files[0]);
-  status("Importing…");
-  const res = await fetch("/finished/import", { method: "POST", headers: headers(), body: form });
+$("sync").addEventListener("click", async () => {
+  status("Syncing from Hardcover…");
+  const res = await fetch("/sync/hardcover", { method: "POST", headers: headers() });
   const body = await res.json();
   if (res.ok) {
-    status(`Imported ${body.imported} from ${body.format} (${body.duplicates} already logged, ${body.skipped} not marked read).`);
+    status(`Hardcover: ${body.created} new, ${body.updated} updated.`);
     loadRecent();
   } else {
     status(res.status === 401 ? "Wrong or missing API key." : `Error: ${body.detail}`);

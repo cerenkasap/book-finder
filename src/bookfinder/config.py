@@ -14,7 +14,11 @@ class Settings(BaseSettings):
     database_url: str | None = None
     # Shared secret for write endpoints (X-API-Key header). Unset = open, for local dev only.
     api_key: str | None = None
-    max_import_bytes: int = 5_000_000
+    # Hardcover personal access token (scopes: read:me:content, read:library,
+    # read:catalog:data). Unset = Hardcover sync disabled.
+    hardcover_token: str | None = None
+    # Sync automatically every N minutes while the server runs. Unset = manual only.
+    hardcover_sync_minutes: int | None = None
 
 
 settings = Settings()

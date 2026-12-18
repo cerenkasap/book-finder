@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hmac
 import logging
 import time
@@ -8,19 +9,18 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from bookfinder.config import settings
-from bookfinder.importers import UnknownFormatError, parse_csv
+from bookfinder.hardcover import HardcoverClient, HardcoverError, SyncResult, sync
 from bookfinder.reading_log import (
     FinishedBook,
     FinishedBookIn,
     InMemoryReadingLog,
     PostgresReadingLog,
     ReadingLog,
-    Source,
 )
 from bookfinder.search import Book, SearchIndex, load_books
 
@@ -42,13 +42,6 @@ class FinishedResponse(BaseModel):
     created: bool
 
 
-class ImportResponse(BaseModel):
-    format: Source
-    imported: int
-    duplicates: int
-    skipped: int
-
-
 FORM_HTML = Path(__file__).with_name("static").joinpath("finished.html")
 
 
@@ -61,11 +54,35 @@ def make_reading_log() -> ReadingLog:
     return InMemoryReadingLog()
 
 
+def make_hardcover_client() -> HardcoverClient | None:
+    return HardcoverClient(settings.hardcover_token) if settings.hardcover_token else None
+
+
+async def sync_forever(client: HardcoverClient, log: ReadingLog, minutes: int) -> None:
+    """Background loop. sync() is blocking I/O, so it runs in a worker thread."""
+    while True:
+        try:
+            await asyncio.to_thread(sync, client, log)
+        except Exception:  # keep the loop alive; the next run retries
+            logger.exception("hardcover sync failed")
+        await asyncio.sleep(minutes * 60)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.index = SearchIndex(load_books(settings.data_path))
     app.state.reading_log = make_reading_log()
+    app.state.hardcover = make_hardcover_client()
+    task = None
+    if app.state.hardcover and settings.hardcover_sync_minutes:
+        task = asyncio.create_task(
+            sync_forever(
+                app.state.hardcover, app.state.reading_log, settings.hardcover_sync_minutes
+            )
+        )
     yield
+    if task:
+        task.cancel()
 
 
 app = FastAPI(title="Book Finder", version="0.1.0", lifespan=lifespan)
@@ -137,19 +154,16 @@ def list_finished(log: LogDep, limit: int = Query(default=50, ge=1, le=500)) -> 
 
 
 @app.post(
-    "/finished/import",
-    response_model=ImportResponse,
+    "/sync/hardcover",
+    response_model=SyncResult,
     dependencies=[Depends(require_api_key)],
 )
-async def import_finished(file: UploadFile, log: LogDep) -> ImportResponse:
-    raw = await file.read(settings.max_import_bytes + 1)
-    if len(raw) > settings.max_import_bytes:
-        raise HTTPException(status_code=413, detail="CSV too large")
+def sync_hardcover(request: Request, log: LogDep) -> SyncResult:
+    client: HardcoverClient | None = request.app.state.hardcover
+    if client is None:
+        raise HTTPException(status_code=503, detail="Set BOOKFINDER_HARDCOVER_TOKEN to enable sync")
     try:
-        source, books, skipped = parse_csv(raw.decode("utf-8"))
-    except (UnicodeDecodeError, UnknownFormatError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    imported = sum(1 for book in books if log.add(book)[1])
-    return ImportResponse(
-        format=source, imported=imported, duplicates=len(books) - imported, skipped=skipped
-    )
+        return sync(client, log)
+    except HardcoverError as exc:
+        logger.warning("hardcover sync failed: %s", exc)
+        raise HTTPException(status_code=502, detail=str(exc)) from exc

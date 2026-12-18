@@ -14,10 +14,17 @@ Write one short entry per decision: what, why, what breaks at scale.
   idle. MongoDB Atlas would also work; Postgres is the more common skill.
 - **Reading log behind a small interface.** `PostgresReadingLog` in production,
   `InMemoryReadingLog` in tests and when no DB URL is set, so the app runs with zero setup.
-- **Dedupe on (lower(title), lower(author), finished_on).** A unique index makes CSV
-  re-imports safe (`ON CONFLICT DO NOTHING`). Re-reading a book on another day is a new row.
-- **CSV import, not API sync.** Goodreads closed its API and StoryGraph has none; both
-  export CSV. Format is detected from the header row.
+- **Dedupe on (lower(title), lower(author), finished_on).** A unique index means the same
+  book can't be logged twice (`ON CONFLICT DO NOTHING`). Re-reading on another day is a new row.
+- **Hardcover API sync, not CSV.** Goodreads closed its API; StoryGraph, Fable and Margins
+  have none. Hardcover has a public GraphQL API with scoped personal tokens and imports a
+  Goodreads library, so one sync covers both history and new books.
+- **Incremental sync with a cursor.** Store the newest `updated_at` seen; each run asks only
+  for rows changed after it. Routine run = 2 requests, well inside the free plan's 60/min.
+  The cursor moves only after every row is stored, so a failed run is retried next time.
+- **Upsert on Hardcover's id.** A rating or date changed in the app updates the row. A book
+  already logged by hand is adopted (linked) instead of duplicated.
+- **Least-privilege token.** Read-only scopes only; a leaked token can't modify the account.
 - **Schema as an idempotent SQL file run at startup.** Enough for one table. Move to
   Alembic when the schema needs real migrations (renames, backfills).
 - **One connection per request.** Fine for a personal app. At scale: a connection pool
