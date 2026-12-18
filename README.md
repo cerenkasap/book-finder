@@ -53,6 +53,23 @@ curl localhost:8000/finished
 - Once deployed, set `BOOKFINDER_API_KEY`; writes then need an `X-API-Key` header
   (the form stores it in your browser).
 
+## Public shelf
+
+`/shelf` is a read-only page you can share. Your finished books stand as spines on one long
+shelf (newest first, with a bookend per year). Hover or focus a spine for a card with the
+title, author, when you finished it and its genres; click it for the cover and blurb.
+Visitors can search in plain words ("short sad novels"), filter by genre, and add a
+recommendation under "What should I read next?" (hidden until you approve it; you get an
+ntfy push). Approved recommendations get their own shelf.
+It never shows private notes, and ratings are off by default (`BOOKFINDER_PUBLIC_RATINGS`).
+
+### Credits
+
+The public shelf is inspired by [Shelf Portrait](https://www.shelfportrait.app/), built by
+Carol: the spine shelf, hover cards, typed greeting and "What should I read next?" idea all
+come from there. Thank you, Carol! This is an independent implementation with its own code
+and styling.
+
 ## Deploy (Oracle Cloud Always Free)
 
 On a fresh Ubuntu 24.04 VM (Ampere A1, 2 OCPU / 12 GB), after allowing TCP 80 and 443

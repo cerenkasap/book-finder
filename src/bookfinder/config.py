@@ -23,5 +23,13 @@ class Settings(BaseSettings):
     # (expired token, crash), Kuma alerts you. Unset = no heartbeat.
     heartbeat_url: str | None = None
 
+    # Public shelf (/shelf): a read-only page of your finished books to share.
+    public_shelf: bool = True
+    owner_name: str = "My"  # header reads "<owner_name>'s library"
+    public_ratings: bool = False  # off: the shelf shows only title and author
+    # ntfy topic for phone pushes (new book suggestions). Unset = no pushes.
+    ntfy_topic: str | None = None
+    ntfy_server: str = "https://ntfy.sh"
+
 
 settings = Settings()
