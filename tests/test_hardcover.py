@@ -157,3 +157,19 @@ def test_api_errors_raise() -> None:
         client = HardcoverClient("tok", transport=httpx.MockTransport(handler))
         with pytest.raises(HardcoverError):
             client.user_id()
+
+
+def test_heartbeat_is_best_effort(monkeypatch: pytest.MonkeyPatch) -> None:
+    from bookfinder.hardcover import SyncResult, ping_heartbeat
+
+    calls: list[str] = []
+
+    def fake_get(url: str, **kwargs: Any) -> None:
+        calls.append(url)
+        raise httpx.ConnectError("kuma down")
+
+    monkeypatch.setattr(httpx, "get", fake_get)
+    result = SyncResult(fetched=1, created=1, updated=0, skipped=0)
+    ping_heartbeat(None, result)  # unset: no call
+    ping_heartbeat("https://kuma.example/api/push/abc", result)  # error swallowed
+    assert calls == ["https://kuma.example/api/push/abc"]

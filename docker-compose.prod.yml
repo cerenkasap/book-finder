@@ -1,0 +1,31 @@
+# Production overrides for the Oracle VM:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Only Caddy is reachable from the internet (ports 80/443, automatic HTTPS).
+# The API and Postgres stay on the private Docker network.
+services:
+  api:
+    ports: !reset []
+    restart: unless-stopped
+
+  db:
+    ports: !reset []
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # e.g. 141.147.1.2.sslip.io: a free hostname that resolves to your IP, so
+      # Caddy can get a real HTTPS certificate without buying a domain.
+      BOOKFINDER_DOMAIN: ${BOOKFINDER_DOMAIN:?set BOOKFINDER_DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - api
+
+volumes:
+  caddy_data:

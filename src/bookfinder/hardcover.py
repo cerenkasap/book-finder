@@ -186,3 +186,13 @@ def sync(client: HardcoverClient, log: ReadingLog) -> SyncResult:
     result = SyncResult(fetched=len(rows), created=created, updated=updated, skipped=skipped)
     logger.info("hardcover sync %s", result.model_dump())
     return result
+
+
+def ping_heartbeat(url: str | None, result: SyncResult) -> None:
+    """Tell Uptime Kuma the sync ran. Never let monitoring break the sync itself."""
+    if not url:
+        return
+    try:
+        httpx.get(url, params={"status": "up", "msg": f"synced {result.fetched}"}, timeout=10)
+    except httpx.HTTPError as exc:
+        logger.warning("heartbeat ping failed: %s", exc)

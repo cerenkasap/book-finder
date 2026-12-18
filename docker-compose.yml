@@ -18,7 +18,7 @@ services:
       interval: 10s
       timeout: 3s
       retries: 3
-  # Local Postgres. In the cloud, point BOOKFINDER_DATABASE_URL at Neon instead.
+  # Postgres. Locally and on the Oracle VM (see docker-compose.prod.yml).
   # pgvector image now so step 2 (recommendations) needs no image change.
   db:
     image: pgvector/pgvector:pg16

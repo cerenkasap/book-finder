@@ -14,7 +14,13 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from bookfinder.config import settings
-from bookfinder.hardcover import HardcoverClient, HardcoverError, SyncResult, sync
+from bookfinder.hardcover import (
+    HardcoverClient,
+    HardcoverError,
+    SyncResult,
+    ping_heartbeat,
+    sync,
+)
 from bookfinder.reading_log import (
     FinishedBook,
     FinishedBookIn,
@@ -62,7 +68,8 @@ async def sync_forever(client: HardcoverClient, log: ReadingLog, minutes: int) -
     """Background loop. sync() is blocking I/O, so it runs in a worker thread."""
     while True:
         try:
-            await asyncio.to_thread(sync, client, log)
+            result = await asyncio.to_thread(sync, client, log)
+            await asyncio.to_thread(ping_heartbeat, settings.heartbeat_url, result)
         except Exception:  # keep the loop alive; the next run retries
             logger.exception("hardcover sync failed")
         await asyncio.sleep(minutes * 60)
@@ -163,7 +170,9 @@ def sync_hardcover(request: Request, log: LogDep) -> SyncResult:
     if client is None:
         raise HTTPException(status_code=503, detail="Set BOOKFINDER_HARDCOVER_TOKEN to enable sync")
     try:
-        return sync(client, log)
+        result = sync(client, log)
     except HardcoverError as exc:
         logger.warning("hardcover sync failed: %s", exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    ping_heartbeat(settings.heartbeat_url, result)
+    return result

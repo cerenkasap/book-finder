@@ -31,3 +31,10 @@ Write one short entry per decision: what, why, what breaks at scale.
   (psycopg_pool) and Neon's pooled endpoint.
 - **Shared API key for writes.** One user, so a single secret in `X-API-Key` is enough;
   `hmac.compare_digest` avoids timing leaks. Multi-user would need real auth.
+- **Oracle Always Free VM for app + Postgres.** 2 ARM cores / 12 GB for $0; the same
+  docker compose as local, plus a prod override. Caddy gives HTTPS; sslip.io gives a
+  hostname without buying a domain. Risk: Oracle can reclaim idle free VMs, hence backups.
+- **Monitoring on a different provider (Uptime Kuma on Fly.io).** A monitor on the same
+  VM dies with it. Push heartbeat after each sync catches silent failures, not just downtime.
+- **Nightly pg_dump, 14 days.** Cheap and restorable with one command. At scale: managed
+  Postgres with point-in-time recovery, or dumps shipped to object storage.
