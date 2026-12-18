@@ -98,7 +98,7 @@
   .spine:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .spine .t, .spine .a { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; }
-  .spine .t { font-size: .8rem; font-weight: 600; line-height: 1.1; min-height: 0; flex: 1 1 auto; }
+  .spine .t { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-size: .84rem; line-height: 1.1; min-height: 0; flex: 1 1 auto; }
   .spine .a { font-size: .56rem; letter-spacing: .12em; text-transform: uppercase; opacity: .75; max-height: 3.2rem; flex: 0 0 auto; }
   .spine .band { flex: 0 0 auto; width: 70%; height: 4px; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; opacity: .45; }
   .bookend { flex: 0 0 auto; align-self: flex-end; width: 2.6rem; height: 5.5rem; margin: 0 .6rem; border-radius: 3px 16px 0 0;
@@ -254,9 +254,9 @@ let query = "";
 // Stable pseudo-random numbers per title (FNV-1a), so a book always gets the same spine.
 function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
 // Bookcloth tones: [background, text].
-const CLOTH = [["#8c7cc9","#ffffff"],["#62bdec","#231a3b"],["#90eca8","#231a3b"],["#231a3b","#f1eefb"],["#b9aee6","#231a3b"],
-  ["#3b2fbf","#ffffff"],["#a6dcf6","#231a3b"],["#5ec97f","#14301f"],["#6a5aa8","#ffffff"],["#e9e6f4","#231a3b"],
-  ["#2f8fc4","#ffffff"],["#c8f5d3","#231a3b"],["#4a3d7a","#f1eefb"],["#d0cbe2","#231a3b"],["#7fd0b0","#231a3b"]];
+const CLOTH = [["#7b3b2f","#f6ead8"],["#2f4a5c","#efe6d6"],["#4b5d3a","#f1ead9"],["#c9a96a","#2a2018"],["#e6dccb","#3a2e25"],
+  ["#5a3e5d","#f3e8dc"],["#1f2a36","#e9d9b5"],["#a8603c","#fbefe0"],["#8c8a6e","#1f1c16"],["#33413b","#e8dcc2"],
+  ["#b8463b","#fff3e6"],["#d8c3a0","#3b2f26"],["#3c3a5c","#efe4d2"],["#6e5a43","#f4ead8"],["#2d5c57","#f3ead8"]];
 function spineStyle(title, i) {
   const h = hash(title);
   const [bg, fg] = CLOTH[h % CLOTH.length];
