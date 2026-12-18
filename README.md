@@ -53,6 +53,20 @@ curl localhost:8000/finished
 - Once deployed, set `BOOKFINDER_API_KEY`; writes then need an `X-API-Key` header
   (the form stores it in your browser).
 
+## Public shelf
+
+`/shelf` is a read-only page you can share: your finished books on shelves by year, genre
+filters, your favourite lines from each book, and a "What should I read next?" box where
+visitors suggest books (hidden until you approve them; you get an ntfy push).
+It never shows private notes, and ratings are off by default (`BOOKFINDER_PUBLIC_RATINGS`).
+Quotes are imported from the yearly "My Reading Challenge" posts on your blog
+(`BOOKFINDER_BLOG_URL`), twice a day or on demand with `POST /sync/blog`.
+
+### Credits
+
+The public shelf idea is inspired by [Shelf Portrait](https://www.shelfportrait.app/).
+Thank you for the inspiration! This is an independent implementation with its own design.
+
 ## Deploy (Oracle Cloud Always Free)
 
 On a fresh Ubuntu 24.04 VM (Ampere A1, 2 OCPU / 12 GB), after allowing TCP 80 and 443

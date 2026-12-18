@@ -23,6 +23,13 @@ def user_book(id: int, updated_at: str, **overrides: Any) -> dict[str, Any]:
             "title": "Klara and the Sun",
             "description": "An Artificial Friend watches the world.",
             "image": {"url": "https://assets.hardcover.app/klara.jpg"},
+            "genres": [
+                {"tag": "Fiction"},
+                {"tag": "Science Fiction"},
+                {"tag": "Fiction"},
+                {"tag": "Literary"},
+                {"tag": "Dystopia"},
+            ],
             "contributions": [{"author": {"name": "Kazuo Ishiguro"}}],
         },
     }
@@ -66,6 +73,7 @@ def test_maps_a_user_book() -> None:
         hardcover_id=7,
         description="An Artificial Friend watches the world.",
         cover_url="https://assets.hardcover.app/klara.jpg",
+        genres=["Fiction", "Science Fiction", "Literary"],  # deduped, top 3
     )
 
 

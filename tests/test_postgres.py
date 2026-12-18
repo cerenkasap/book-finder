@@ -71,3 +71,19 @@ def test_cursor_roundtrip(log: PostgresReadingLog) -> None:
     log.set_cursor("hardcover", t)
     log.set_cursor("hardcover", t)
     assert log.get_cursor("hardcover") == t
+
+
+def test_quote_store_replaces_a_year(log: PostgresReadingLog) -> None:
+    from bookfinder.blog import PostgresQuoteStore, Quote
+
+    store = PostgresQuoteStore(URL or "")
+    with psycopg.connect(URL or "") as conn:
+        conn.execute("TRUNCATE quotes")
+
+    def q(year: int, pos: int, text: str) -> Quote:
+        return Quote(year=year, position=pos, book_title="B", author="A", text=text, source_url="u")
+
+    store.replace_year(2025, [q(2025, 0, "old")])
+    store.replace_year(2026, [q(2026, 0, "first"), q(2026, 1, "second")])
+    store.replace_year(2026, [q(2026, 0, "edited")])
+    assert [(x.year, x.text) for x in store.all()] == [(2026, "edited"), (2025, "old")]

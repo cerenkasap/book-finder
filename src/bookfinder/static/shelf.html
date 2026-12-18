@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<meta name="description" content="{{DESCRIPTION}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{TITLE}}">
+<meta property="og:description" content="{{DESCRIPTION}}">
+<meta property="og:image" content="{{IMAGE}}">
+<meta property="og:url" content="{{URL}}">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>">
+<style>
+  :root {
+    --paper: #f4efe6; --ink: #2a2420; --muted: #857a70; --line: #e2d9cb; --card: #fffdf9;
+    --wood-1: #b98a5e; --wood-2: #8a6240; --accent: #9b4a2b;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #1a1715; --ink: #efe8df; --muted: #a2978d; --line: #36302b; --card: #24201d;
+      --wood-1: #6d5038; --wood-2: #4a3424; --accent: #e08a62; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+    font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+  [hidden] { display: none !important; }
+  .wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.25rem; }
+
+  .hero { padding: 4.5rem 0 2.5rem; text-align: center; }
+  .hero .kicker { letter-spacing: .18em; text-transform: uppercase; font-size: .75rem; color: var(--muted); }
+  .hero h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); margin: .4rem 0 .5rem; font-weight: 500; }
+  .hero p { color: var(--muted); margin: 0; }
+
+  .genres { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: center; margin: 0 0 2.5rem; }
+  .chip { font: inherit; font-size: .88rem; padding: .35rem .9rem; border-radius: 999px; cursor: pointer;
+    background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+  section.year { margin-bottom: 3rem; }
+  .year-head { display: flex; align-items: baseline; gap: .7rem; margin-bottom: .9rem; }
+  .year-head h2 { margin: 0; font-size: 1.6rem; font-weight: 500; }
+  .year-head span { color: var(--muted); font-size: .9rem; }
+
+  /* A shelf: covers stand on a wooden ledge and scroll sideways. */
+  /* Every cover has the same width and 2:3 shape, so the ledge sits at a fixed height. */
+  .shelf { position: relative; --w: 8.2rem; --pad: .8rem; }
+  .row { position: relative; display: flex; gap: 1.1rem; overflow-x: auto; padding: var(--pad) .3rem .6rem;
+    scroll-snap-type: x proximity; scrollbar-width: thin; align-items: flex-start; }
+  .ledge { position: absolute; left: 0; right: 0; top: calc(var(--pad) + var(--w) * 1.5 - 2px); height: 14px;
+    border-radius: 3px; background: linear-gradient(180deg, var(--wood-1), var(--wood-2));
+    box-shadow: 0 8px 14px -8px #0007; pointer-events: none; }
+  .book { flex: 0 0 auto; width: var(--w); scroll-snap-align: start; background: none; border: 0; padding: 0;
+    cursor: pointer; text-align: left; color: inherit; font: inherit; }
+  .book:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+  .cover { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 2px 4px 4px 2px;
+    box-shadow: inset 3px 0 6px #0003, 0 2px 6px #0003; transition: transform .2s; background: var(--line); }
+  .book:hover .cover { transform: translateY(-6px) rotate(-1deg); }
+  .cover.ph { display: grid; place-items: center; padding: .7rem; text-align: center; color: #fff8ee;
+    font-size: .95rem; line-height: 1.25; overflow: hidden; }
+  .caption { padding: 1.3rem .1rem 0; }
+  .caption .t { font-size: .92rem; font-weight: 600; line-height: 1.25; display: -webkit-box;
+    -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .caption .a { font-size: .82rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .quotes { margin: 1rem 0 3.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
+  .quote { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.3rem 1.4rem; margin: 0; }
+  .quote p { margin: 0 0 .8rem; font-size: 1.1rem; line-height: 1.5; }
+  .quote footer { color: var(--muted); font-size: .88rem; }
+
+  .next { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 2rem; margin: 1rem 0 4rem; }
+  .next h2 { margin: 0 0 .3rem; font-size: 1.7rem; font-weight: 500; }
+  .next > p { color: var(--muted); margin: 0 0 1.2rem; }
+  .form { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+  .form .full { grid-column: 1 / -1; }
+  .form input, .form textarea { font: inherit; color: inherit; width: 100%; padding: .7rem .85rem; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--paper); }
+  .form input:focus, .form textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .form button { justify-self: start; font: inherit; font-weight: 600; border: 0; border-radius: 999px;
+    padding: .7rem 1.4rem; background: var(--accent); color: #fff; cursor: pointer; }
+  .form button:disabled { opacity: .6; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .msg { min-height: 1.4rem; margin-top: .6rem; color: var(--muted); }
+  .suggested { margin-top: 1.6rem; }
+  .suggested h3 { font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 .6rem; font-weight: 600; }
+  .suggested ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .45rem; }
+  .suggested li span { color: var(--muted); }
+
+  .empty { text-align: center; color: var(--muted); padding: 3rem 0; }
+  footer.site { text-align: center; color: var(--muted); font-size: .85rem; padding: 0 0 3rem; }
+  footer.site a { color: inherit; }
+  footer.site .credit { display: block; margin-top: .3rem; font-style: italic; }
+  .dlg .q { margin: 1rem 0 0; padding: .9rem 1.1rem; border-left: 3px solid var(--accent); background: var(--paper);
+    border-radius: 0 10px 10px 0; font-size: 1.05rem; }
+
+  dialog { border: 0; border-radius: 18px; padding: 0; width: min(34rem, calc(100% - 2rem));
+    background: var(--card); color: var(--ink); box-shadow: 0 24px 70px #0005; }
+  dialog::backdrop { background: #0007; }
+  .dlg { padding: 1.6rem; }
+  .dlg-top { display: flex; gap: 1.2rem; }
+  .dlg-top .cover { width: 7rem; flex-shrink: 0; }
+  .dlg h2 { margin: 0 0 .2rem; font-size: 1.5rem; font-weight: 500; }
+  .dlg .a { color: var(--muted); }
+  .tags { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: .6rem; }
+  .tags span { font-size: .78rem; padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .dlg .desc { margin-top: 1rem; max-height: 15rem; overflow: auto; font-size: .95rem; }
+  .dlg .close { margin-top: 1.2rem; float: right; font: inherit; border: 1px solid var(--line); background: none;
+    color: inherit; border-radius: 999px; padding: .45rem 1.1rem; cursor: pointer; }
+  @media (max-width: 36rem) {
+    .hero { padding-top: 3rem; }
+    .shelf { --w: 6.6rem; }
+    .form { grid-template-columns: 1fr; }
+    .next { padding: 1.4rem; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="hero">
+    <div class="kicker">Welcome to</div>
+    <h1 class="serif" id="owner">{{TITLE}}</h1>
+    <p id="count"></p>
+  </header>
+
+  <nav class="genres" id="genres" aria-label="Filter by genre"></nav>
+  <div id="shelves"></div>
+  <div class="empty" id="empty" hidden>Nothing on this shelf yet.</div>
+
+  <section id="quotes-wrap" hidden>
+    <div class="year-head"><h2 class="serif">Lines I kept</h2></div>
+    <div class="quotes" id="quotes"></div>
+    <div style="text-align:center;margin:-2rem 0 3.5rem"><button class="chip" type="button" id="more-quotes" hidden>Show more lines</button></div>
+  </section>
+
+  <section class="next" aria-labelledby="next-title">
+    <h2 class="serif" id="next-title">What should I read next?</h2>
+    <p>Loved a book you think I'd like? Leave it here.</p>
+    <form class="form" id="suggest">
+      <input id="s-title" placeholder="Book title" aria-label="Book title" required maxlength="200">
+      <input id="s-author" placeholder="Author (optional)" aria-label="Author" maxlength="120">
+      <input id="s-name" placeholder="Your name (optional)" aria-label="Your name" maxlength="60">
+      <div class="hp" aria-hidden="true"><input id="s-website" tabindex="-1" autocomplete="off"></div>
+      <textarea class="full" id="s-message" rows="2" placeholder="Why I'd love it (optional)" aria-label="Why" maxlength="500"></textarea>
+      <button type="submit" id="s-send">Suggest</button>
+    </form>
+    <div class="msg" id="s-msg" role="status"></div>
+    <div class="suggested" id="suggested" hidden>
+      <h3>Suggested by friends</h3>
+      <ul id="suggested-list"></ul>
+    </div>
+  </section>
+</main>
+<footer class="site">
+  Made with <a href="https://github.com/cerenkasap/book-finder">book-finder</a>.
+  <span class="credit">Inspired by <a href="https://www.shelfportrait.app/" rel="noopener">Shelf Portrait</a>. Thank you for the idea!</span>
+</footer>
+
+<dialog id="dlg">
+  <div class="dlg">
+    <div class="dlg-top">
+      <div id="d-cover"></div>
+      <div>
+        <h2 class="serif" id="d-title"></h2>
+        <div class="a" id="d-author"></div>
+        <div class="tags" id="d-tags"></div>
+      </div>
+    </div>
+    <blockquote class="q serif" id="d-quote" hidden></blockquote>
+    <div class="desc" id="d-desc"></div>
+    <button class="close" type="button" id="d-close">Close</button>
+  </div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let data = { books: [], genres: [], suggestions: [], owner: "" };
+let genre = null;
+let quoteLimit = 6;
+
+// Some quotes keep their own marks (quoted speech inside); only wrap the rest.
+const wrapQ = (t) => (/^["“”'‘]/.test(t) ? t : `“${t}”`);
+function hue(t) { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
+function placeholder(b) {
+  const d = document.createElement("div");
+  d.className = "cover ph serif";
+  const h = hue(b.title);
+  d.style.background = `linear-gradient(165deg, hsl(${h} 38% 40%), hsl(${(h + 30) % 360} 40% 24%))`;
+  d.textContent = b.title;
+  return d;
+}
+function cover(b) {
+  if (!b.cover_url || !b.cover_url.startsWith("https://")) return placeholder(b);
+  const img = document.createElement("img");
+  img.className = "cover"; img.alt = ""; img.loading = "lazy"; img.src = b.cover_url;
+  img.onerror = () => img.replaceWith(placeholder(b));
+  return img;
+}
+
+function render() {
+  $("count").textContent = `${data.books.length} book${data.books.length === 1 ? "" : "s"} read`;
+  $("genres").hidden = data.genres.length === 0;
+  $("genres").replaceChildren(...[null, ...data.genres].map((g) => {
+    const c = document.createElement("button");
+    c.className = "chip"; c.type = "button"; c.textContent = g || "All";
+    c.setAttribute("aria-pressed", String(g === genre));
+    c.onclick = () => { genre = g; render(); };
+    return c;
+  }));
+
+  const shown = data.books.filter((b) => !genre || b.genres.includes(genre));
+  const byYear = {};
+  for (const b of shown) (byYear[b.finished_on.slice(0, 4)] ||= []).push(b);
+  $("shelves").replaceChildren(...Object.keys(byYear).sort().reverse().map((y) => {
+    const sec = document.createElement("section"); sec.className = "year";
+    const head = document.createElement("div"); head.className = "year-head";
+    const h2 = document.createElement("h2"); h2.className = "serif"; h2.textContent = y;
+    const n = document.createElement("span"); n.textContent = `${byYear[y].length} book${byYear[y].length === 1 ? "" : "s"}`;
+    head.append(h2, n);
+    const shelf = document.createElement("div"); shelf.className = "shelf";
+    const row = document.createElement("div"); row.className = "row";
+    for (const b of byYear[y]) {
+      const el = document.createElement("button");
+      el.className = "book"; el.type = "button";
+      el.setAttribute("aria-label", `${b.title} by ${b.author}`);
+      const cap = document.createElement("div"); cap.className = "caption";
+      const t = document.createElement("div"); t.className = "t"; t.textContent = b.title;
+      const a = document.createElement("div"); a.className = "a"; a.textContent = b.author;
+      cap.append(t, a);
+      el.append(cover(b), cap);
+      el.onclick = () => open(b);
+      row.append(el);
+    }
+    const ledge = document.createElement("div"); ledge.className = "ledge";
+    shelf.append(ledge, row);
+    sec.append(head, shelf);
+    return sec;
+  }));
+  $("empty").hidden = shown.length > 0;
+
+  const list = $("suggested-list");
+  list.replaceChildren(...data.suggestions.map((s) => {
+    const li = document.createElement("li");
+    li.append(s.title);
+    if (s.author) { const a = document.createElement("span"); a.textContent = ` by ${s.author}`; li.append(a); }
+    if (s.suggested_by) { const w = document.createElement("span"); w.textContent = ` · from ${s.suggested_by}`; li.append(w); }
+    return li;
+  }));
+  $("suggested").hidden = data.suggestions.length === 0;
+
+  const all = (data.quotes || []).filter((q) => !genre || shown.some((b) => b.title === q.book_title));
+  const quotes = all.slice(0, quoteLimit);
+  $("quotes-wrap").hidden = all.length === 0;
+  $("more-quotes").hidden = all.length <= quoteLimit;
+  $("quotes").replaceChildren(...quotes.map((q) => {
+    const fig = document.createElement("blockquote"); fig.className = "quote";
+    const p = document.createElement("p"); p.className = "serif"; p.textContent = wrapQ(q.text);
+    const f = document.createElement("footer"); f.textContent = `${q.book_title} · ${q.author} · ${q.year}`;
+    fig.append(p, f); return fig;
+  }));
+}
+
+function open(b) {
+  $("d-cover").replaceChildren(cover(b));
+  $("d-title").textContent = b.title;
+  $("d-author").textContent = b.author;
+  $("d-tags").replaceChildren(...b.genres.map((g) => { const s = document.createElement("span"); s.textContent = g; return s; }));
+  $("d-quote").hidden = !b.quote; $("d-quote").textContent = b.quote ? wrapQ(b.quote) : "";
+  $("d-desc").textContent = b.description || "";
+  $("dlg").showModal();
+}
+$("more-quotes").onclick = () => { quoteLimit += 12; render(); };
+$("d-close").onclick = () => $("dlg").close();
+$("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) $("dlg").close(); });
+
+$("suggest").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = { title: $("s-title").value.trim() };
+  for (const [k, id] of [["author", "s-author"], ["suggested_by", "s-name"], ["message", "s-message"], ["website", "s-website"]]) {
+    const v = $(id).value.trim(); if (v) body[k] = v;
+  }
+  $("s-send").disabled = true;
+  try {
+    const res = await fetch("/api/suggestions", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (res.ok) { $("suggest").reset(); $("s-msg").textContent = "Thank you! I'll take a look. 📖"; }
+    else if (res.status === 429) { $("s-msg").textContent = "You've sent a lot already. Please try again later."; }
+    else { $("s-msg").textContent = "Something went wrong. Please check the title."; }
+  } catch (_) { $("s-msg").textContent = "Couldn't send. Check your connection."; }
+  finally { $("s-send").disabled = false; }
+});
+
+fetch("/api/shelf").then((r) => r.json()).then((d) => { data = d; render(); });
+</script>
+</body>
+</html>

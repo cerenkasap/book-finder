@@ -24,8 +24,35 @@ CREATE INDEX IF NOT EXISTS finished_books_finished_on ON finished_books (finishe
 -- Incremental sync: remember the newest updated_at seen per source.
 -- Added after v1: cover image from Hardcover.
 ALTER TABLE finished_books ADD COLUMN IF NOT EXISTS cover_url TEXT;
+-- Added for the public shelf: up to 3 genres from Hardcover's tags.
+ALTER TABLE finished_books ADD COLUMN IF NOT EXISTS genres TEXT[] NOT NULL DEFAULT '{}';
 
 CREATE TABLE IF NOT EXISTS sync_state (
     source TEXT PRIMARY KEY,
     cursor TIMESTAMPTZ NOT NULL
+);
+
+-- Book suggestions from visitors of the public shelf. Hidden until approved.
+CREATE TABLE IF NOT EXISTS suggestions (
+    id           BIGSERIAL PRIMARY KEY,
+    title        TEXT NOT NULL,
+    author       TEXT,
+    suggested_by TEXT,
+    message      TEXT,
+    status       TEXT NOT NULL DEFAULT 'pending'
+                 CHECK (status IN ('pending', 'approved', 'dismissed')),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS suggestions_status ON suggestions (status, created_at DESC);
+
+-- Quotes imported from the owner's reading-challenge blog posts (one post per year).
+CREATE TABLE IF NOT EXISTS quotes (
+    id         BIGSERIAL PRIMARY KEY,
+    year       INT NOT NULL,
+    position   INT NOT NULL,
+    book_title TEXT NOT NULL,
+    author     TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    UNIQUE (year, position)
 );

@@ -39,6 +39,7 @@ class FinishedBookIn(BaseModel):
     hardcover_id: int | None = None
     description: str | None = None
     cover_url: str | None = Field(default=None, max_length=1000)
+    genres: list[str] = Field(default_factory=list, max_length=5)
 
 
 class FinishedBook(FinishedBookIn):
@@ -115,8 +116,9 @@ class InMemoryReadingLog:
 
 INSERT_COLUMNS = (
     "(title, author, finished_on, rating, notes, isbn, source, hardcover_id, description, "
-    "cover_url) VALUES (%(title)s, %(author)s, %(finished_on)s, %(rating)s, %(notes)s, "
-    "%(isbn)s, %(source)s, %(hardcover_id)s, %(description)s, %(cover_url)s)"
+    "cover_url, genres) VALUES (%(title)s, %(author)s, %(finished_on)s, %(rating)s, "
+    "%(notes)s, %(isbn)s, %(source)s, %(hardcover_id)s, %(description)s, %(cover_url)s, "
+    "%(genres)s)"
 )
 
 
@@ -171,7 +173,8 @@ class PostgresReadingLog:
                     title = EXCLUDED.title, author = EXCLUDED.author,
                     finished_on = EXCLUDED.finished_on, rating = EXCLUDED.rating,
                     notes = EXCLUDED.notes, isbn = EXCLUDED.isbn,
-                    description = EXCLUDED.description, cover_url = EXCLUDED.cover_url
+                    description = EXCLUDED.description, cover_url = EXCLUDED.cover_url,
+                    genres = EXCLUDED.genres
                 RETURNING (xmax = 0) AS inserted
                 """,
                 book.model_dump(),
@@ -187,7 +190,7 @@ class PostgresReadingLog:
                     hardcover_id = %(hardcover_id)s, source = %(source)s,
                     rating = COALESCE(%(rating)s, rating), notes = COALESCE(%(notes)s, notes),
                     isbn = COALESCE(%(isbn)s, isbn), description = %(description)s,
-                    cover_url = COALESCE(%(cover_url)s, cover_url)
+                    cover_url = COALESCE(%(cover_url)s, cover_url), genres = %(genres)s
                 WHERE lower(title) = lower(%(title)s) AND lower(author) = lower(%(author)s)
                   AND finished_on = %(finished_on)s
                 """,

@@ -58,6 +58,7 @@ query FinishedBooks($userId: Int!, $since: timestamptz!, $limit: Int!, $offset: 
       title
       description
       image { url }
+      genres: cached_tags(path: "Genre")
       contributions { author { name } }
     }
   }
@@ -138,6 +139,18 @@ def _rating(value: Any) -> int | None:
     return rounded if 1 <= rounded <= 5 else None
 
 
+def _genres(value: Any, limit: int = 3) -> list[str]:
+    """cached_tags(path: "Genre") is a list of {"tag": "Fiction", ...}, most-voted first."""
+    out: list[str] = []
+    for item in value or []:
+        name = item.get("tag") if isinstance(item, dict) else item
+        if isinstance(name, str) and name.strip() and name.strip() not in out:
+            out.append(name.strip()[:40])
+        if len(out) == limit:
+            break
+    return out
+
+
 def to_finished_book(row: dict[str, Any]) -> FinishedBookIn | None:
     """Map one user_books row. Returns None if it lacks a title, author or any date."""
     book = row.get("book") or {}
@@ -164,6 +177,7 @@ def to_finished_book(row: dict[str, Any]) -> FinishedBookIn | None:
         hardcover_id=int(row["id"]),
         description=book.get("description"),
         cover_url=(book.get("image") or {}).get("url"),
+        genres=_genres(book.get("genres")),
     )
 
 
