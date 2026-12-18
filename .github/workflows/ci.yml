@@ -3,6 +3,20 @@ on: [push, pull_request]
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: bookfinder
+          POSTGRES_PASSWORD: bookfinder
+          POSTGRES_DB: bookfinder_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bookfinder"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      BOOKFINDER_TEST_DATABASE_URL: postgresql://bookfinder:bookfinder@localhost:5432/bookfinder_test
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

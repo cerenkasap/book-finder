@@ -29,12 +29,36 @@ curl "localhost:8000/search?q=quiet+short+novella"
 docker compose up --build
 ```
 
+## Reading log
+
+Log books you finish; step 2 turns this history into recommendations.
+
+- Open `http://localhost:8000/` for a small form (works on a phone), or call the API:
+
+```bash
+curl -X POST localhost:8000/finished -H 'Content-Type: application/json' \
+  -d '{"title": "Stoner", "author": "John Williams", "rating": 5}'
+curl localhost:8000/finished
+```
+
+- **Sync from [Hardcover](https://hardcover.app):** mark a book Read in the Hardcover app and
+  it lands here. Create a token in Hardcover (Settings > Hardcover API) with only the
+  `read:me:content`, `read:library` and `read:catalog:data` scopes, then set
+  `BOOKFINDER_HARDCOVER_TOKEN`. Sync with the form's "Sync now" button or
+  `curl -X POST localhost:8000/sync/hardcover`, or set `BOOKFINDER_HARDCOVER_SYNC_MINUTES`
+  to sync on a timer. The first run pulls your whole history (Goodreads imports included);
+  later runs fetch only what changed.
+- Storage: set `BOOKFINDER_DATABASE_URL` (local Docker Postgres or Neon, see `.env.example`).
+  Without it the log lives in memory. `docker compose up` starts Postgres for you.
+- Once deployed, set `BOOKFINDER_API_KEY`; writes then need an `X-API-Key` header
+  (the form stores it in your browser).
+
 ## Quality gate (same as CI)
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
 uv run ty check src
-uv run pytest
+uv run pytest   # Postgres tests run when BOOKFINDER_TEST_DATABASE_URL is set
 uv run python evals/run_eval.py --k 5 --min-recall 0.6
 ```
 

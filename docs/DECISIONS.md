@@ -7,3 +7,27 @@ Write one short entry per decision: what, why, what breaks at scale.
 - **Inverted index (dict of sets).** O(1) id lookup, query cost depends on matches, not catalog size.
 - **Eval gate in CI.** Search quality is a tested behavior, not a vibe.
 - **Prices from config, never hardcoded.** They change.
+- **Postgres + pgvector, hosted on Neon.** A reading log is a small table (book, date,
+  rating), so relational fits. pgvector keeps recommendations in the same database
+  instead of adding a vector store. Neon over Supabase: plain Postgres with nothing
+  unused bundled, and free projects scale to zero instead of being paused after a week
+  idle. MongoDB Atlas would also work; Postgres is the more common skill.
+- **Reading log behind a small interface.** `PostgresReadingLog` in production,
+  `InMemoryReadingLog` in tests and when no DB URL is set, so the app runs with zero setup.
+- **Dedupe on (lower(title), lower(author), finished_on).** A unique index means the same
+  book can't be logged twice (`ON CONFLICT DO NOTHING`). Re-reading on another day is a new row.
+- **Hardcover API sync, not CSV.** Goodreads closed its API; StoryGraph, Fable and Margins
+  have none. Hardcover has a public GraphQL API with scoped personal tokens and imports a
+  Goodreads library, so one sync covers both history and new books.
+- **Incremental sync with a cursor.** Store the newest `updated_at` seen; each run asks only
+  for rows changed after it. Routine run = 2 requests, well inside the free plan's 60/min.
+  The cursor moves only after every row is stored, so a failed run is retried next time.
+- **Upsert on Hardcover's id.** A rating or date changed in the app updates the row. A book
+  already logged by hand is adopted (linked) instead of duplicated.
+- **Least-privilege token.** Read-only scopes only; a leaked token can't modify the account.
+- **Schema as an idempotent SQL file run at startup.** Enough for one table. Move to
+  Alembic when the schema needs real migrations (renames, backfills).
+- **One connection per request.** Fine for a personal app. At scale: a connection pool
+  (psycopg_pool) and Neon's pooled endpoint.
+- **Shared API key for writes.** One user, so a single secret in `X-API-Key` is enough;
+  `hmac.compare_digest` avoids timing leaks. Multi-user would need real auth.
