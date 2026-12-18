@@ -53,6 +53,20 @@ curl localhost:8000/finished
 - Once deployed, set `BOOKFINDER_API_KEY`; writes then need an `X-API-Key` header
   (the form stores it in your browser).
 
+## Deploy (Oracle Cloud Always Free)
+
+On a fresh Ubuntu 24.04 VM (Ampere A1, 2 OCPU / 12 GB), after allowing TCP 80 and 443
+in the VCN security list:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cerenkasap/book-finder/main/deploy/setup-server.sh | bash
+# log out and back in, add your Hardcover token to ~/book-finder/.env, then:
+~/book-finder/deploy/deploy.sh
+```
+
+This runs the API, Postgres and Caddy (automatic HTTPS on `<ip>.sslip.io`), with a
+nightly `pg_dump` backup. Monitoring runs elsewhere on purpose: see `monitoring/`.
+
 ## Quality gate (same as CI)
 
 ```bash

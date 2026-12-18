@@ -1,0 +1,31 @@
+# Uptime Kuma on Fly.io: watches the Oracle VM from a different provider, so an
+# outage there still reaches you. Alerts go to your ntfy topic.
+#
+# First time (from this folder):
+#   fly launch --no-deploy --copy-config --name <unique-name>   # e.g. bookfinder-kuma-ab12
+#   fly volumes create kuma_data --size 1 --region yyz
+#   fly deploy
+# Then open https://<unique-name>.fly.dev and create the admin account right away.
+
+app = "bookfinder-kuma"   # replaced by `fly launch --name`
+primary_region = "yyz"    # Toronto
+
+[build]
+  image = "louislam/uptime-kuma:2"
+
+[[mounts]]
+  source = "kuma_data"
+  destination = "/app/data"
+
+[http_service]
+  internal_port = 3001
+  force_https = true
+  # A monitor has to stay awake to notice anything.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "512mb"

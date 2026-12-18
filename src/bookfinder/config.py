@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     hardcover_token: str | None = None
     # Sync automatically every N minutes while the server runs. Unset = manual only.
     hardcover_sync_minutes: int | None = None
+    # Uptime Kuma "push" URL, pinged after each successful sync. If the pings stop
+    # (expired token, crash), Kuma alerts you. Unset = no heartbeat.
+    heartbeat_url: str | None = None
 
 
 settings = Settings()
