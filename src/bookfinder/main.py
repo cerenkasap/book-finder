@@ -6,6 +6,7 @@ import logging
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -64,12 +65,38 @@ def make_hardcover_client() -> HardcoverClient | None:
     return HardcoverClient(settings.hardcover_token) if settings.hardcover_token else None
 
 
-async def sync_forever(client: HardcoverClient, log: ReadingLog, minutes: int) -> None:
+class SyncStatus(BaseModel):
+    """What the page shows next to the Sync button. Kept in memory: resets on restart."""
+
+    enabled: bool
+    auto_minutes: int | None
+    last_run_at: datetime | None = None
+    last_result: SyncResult | None = None
+    last_error: str | None = None
+
+
+def run_sync(
+    client: HardcoverClient, log: ReadingLog, status: SyncStatus, *, full: bool = False
+) -> SyncResult:
+    """One sync plus bookkeeping, shared by the button and the timer."""
+    status.last_run_at = datetime.now(UTC)
+    try:
+        result = sync(client, log, full=full)
+    except Exception as exc:
+        status.last_error = str(exc)[:300]
+        raise
+    status.last_result, status.last_error = result, None
+    ping_heartbeat(settings.heartbeat_url, result)
+    return result
+
+
+async def sync_forever(
+    client: HardcoverClient, log: ReadingLog, status: SyncStatus, minutes: int
+) -> None:
     """Background loop. sync() is blocking I/O, so it runs in a worker thread."""
     while True:
         try:
-            result = await asyncio.to_thread(sync, client, log)
-            await asyncio.to_thread(ping_heartbeat, settings.heartbeat_url, result)
+            await asyncio.to_thread(run_sync, client, log, status)
         except Exception:  # keep the loop alive; the next run retries
             logger.exception("hardcover sync failed")
         await asyncio.sleep(minutes * 60)
@@ -80,12 +107,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.index = SearchIndex(load_books(settings.data_path))
     app.state.reading_log = make_reading_log()
     app.state.hardcover = make_hardcover_client()
+    auto = settings.hardcover_sync_minutes if app.state.hardcover else None
+    app.state.sync_status = SyncStatus(enabled=app.state.hardcover is not None, auto_minutes=auto)
     task = None
-    if app.state.hardcover and settings.hardcover_sync_minutes:
+    if app.state.hardcover and auto:
         task = asyncio.create_task(
-            sync_forever(
-                app.state.hardcover, app.state.reading_log, settings.hardcover_sync_minutes
-            )
+            sync_forever(app.state.hardcover, app.state.reading_log, app.state.sync_status, auto)
         )
     yield
     if task:
@@ -155,8 +182,9 @@ def add_finished(book: FinishedBookIn, log: LogDep, response: Response) -> Finis
     return FinishedResponse(book=row, created=created)
 
 
-@app.get("/finished", response_model=list[FinishedBook])
-def list_finished(log: LogDep, limit: int = Query(default=50, ge=1, le=500)) -> list[FinishedBook]:
+# Reading history is personal, so reads need the key too once one is set.
+@app.get("/finished", response_model=list[FinishedBook], dependencies=[Depends(require_api_key)])
+def list_finished(log: LogDep, limit: int = Query(default=50, ge=1, le=1000)) -> list[FinishedBook]:
     return log.recent(limit)
 
 
@@ -165,14 +193,18 @@ def list_finished(log: LogDep, limit: int = Query(default=50, ge=1, le=500)) -> 
     response_model=SyncResult,
     dependencies=[Depends(require_api_key)],
 )
-def sync_hardcover(request: Request, log: LogDep) -> SyncResult:
+def sync_hardcover(request: Request, log: LogDep, full: bool = False) -> SyncResult:
+    """full=true re-reads your whole Hardcover history instead of only changes."""
     client: HardcoverClient | None = request.app.state.hardcover
     if client is None:
         raise HTTPException(status_code=503, detail="Set BOOKFINDER_HARDCOVER_TOKEN to enable sync")
     try:
-        result = sync(client, log)
+        return run_sync(client, log, request.app.state.sync_status, full=full)
     except HardcoverError as exc:
         logger.warning("hardcover sync failed: %s", exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    ping_heartbeat(settings.heartbeat_url, result)
-    return result
+
+
+@app.get("/sync/status", response_model=SyncStatus, dependencies=[Depends(require_api_key)])
+def sync_status(request: Request) -> SyncStatus:
+    return request.app.state.sync_status

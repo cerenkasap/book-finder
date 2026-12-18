@@ -3,124 +3,423 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Book Finder · I finished a book</title>
+<title>My Reading Log</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>">
 <style>
-  :root { color-scheme: light dark; --accent: #4f6bed; }
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
-  h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 2rem; }
-  label { display: block; margin-top: .8rem; font-weight: 600; font-size: .9rem; }
-  input, textarea, select { width: 100%; box-sizing: border-box; padding: .5rem; font: inherit;
-    border: 1px solid #8884; border-radius: 6px; background: transparent; }
-  button { margin-top: 1rem; padding: .6rem 1.2rem; font: inherit; border: 0; border-radius: 6px;
-    background: var(--accent); color: white; cursor: pointer; }
+  :root {
+    --bg: #f7f4ef; --surface: #ffffff; --text: #2b2622; --muted: #7a7068; --line: #e7e1d8;
+    --accent: #b4532a; --accent-soft: #f6e6dc; --star: #e0a526; --shadow: 0 1px 2px #0000000d, 0 4px 16px #0000000a;
+    --radius: 14px;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1917; --surface: #262320; --text: #f1ece6; --muted: #a39a91; --line: #38332e;
+      --accent: #e2875c; --accent-soft: #3a2a21; --shadow: 0 1px 2px #0000004d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1, h2 { font-family: ui-serif, Georgia, "Times New Roman", serif; font-weight: 600; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 999px; padding: .55rem 1.1rem; }
+  button:disabled { opacity: .6; cursor: default; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .btn-ghost:hover { background: var(--accent-soft); }
+  input, textarea { font: inherit; color: inherit; width: 100%; padding: .65rem .8rem;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: .9rem 0 .3rem; }
+  [hidden] { display: none !important; }
+
+  /* Lock screen */
+  .lock { min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; }
+  .lock-card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 2.2rem; width: min(26rem, 100%); text-align: center; }
+  .lock-card h1 { margin: .4rem 0 .2rem; font-size: 1.7rem; }
+  .lock-card p { color: var(--muted); margin: 0 0 1.2rem; }
+  .lock-card button { width: 100%; margin-top: .9rem; padding: .7rem; }
+  .error { color: #c0392b; font-size: .9rem; min-height: 1.3rem; margin-top: .6rem; }
+
+  /* Layout */
+  .wrap { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1.2rem 6rem; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1rem; justify-content: space-between; }
+  header h1 { margin: 0; font-size: 2rem; }
+  .sync { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  .sync-text { color: var(--muted); font-size: .9rem; }
+  .dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: #3fa66b; margin-right: .35rem; }
+  .dot.warn { background: #d9822b; } .dot.off { background: var(--muted); }
+  .menu { position: relative; }
+  .menu-list { position: absolute; right: 0; top: 2.8rem; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 12px; box-shadow: var(--shadow); padding: .35rem; min-width: 15rem; z-index: 5; }
+  .menu-list button { display: block; width: 100%; text-align: left; background: none; color: var(--text); border-radius: 8px; }
+  .menu-list button:hover { background: var(--accent-soft); }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .8rem; margin: 1.6rem 0; }
+  .stat { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1rem 1.2rem; }
+  .stat .num { font-size: 1.8rem; font-weight: 700; line-height: 1.15; }
+  .stat .lbl { color: var(--muted); font-size: .85rem; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: 1.2rem; }
+  .toolbar input { max-width: 22rem; }
+  .chips { display: flex; gap: .4rem; flex-wrap: wrap; }
+  .chip { background: var(--surface); color: var(--text); border: 1px solid var(--line); padding: .35rem .85rem; font-size: .9rem; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1.4rem 1rem; }
+  .card { background: none; padding: 0; text-align: left; color: inherit; border-radius: 10px;
+    display: flex; flex-direction: column; align-self: start; }
+  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  .cover { aspect-ratio: 2 / 3; width: 100%; border-radius: 8px; object-fit: cover; box-shadow: var(--shadow);
+    background: var(--accent-soft); display: block; transition: transform .15s; }
+  .card:hover .cover { transform: translateY(-3px); }
+  .cover.placeholder { display: grid; place-items: center; padding: .8rem; text-align: center; overflow: hidden;
+    font-family: ui-serif, Georgia, serif; font-size: 1rem; color: #fff; line-height: 1.25; }
+  .card .t { font-weight: 600; margin-top: .55rem; line-height: 1.3; display: -webkit-box;
+    -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card .a { color: var(--muted); font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stars { color: var(--star); letter-spacing: .05em; font-size: .9rem; }
+  .empty { text-align: center; color: var(--muted); padding: 4rem 1rem; }
+
+  .fab { position: fixed; right: 1.4rem; bottom: 1.4rem; padding: .85rem 1.3rem; box-shadow: 0 6px 20px #0003; font-weight: 600; }
+
+  dialog { border: 0; border-radius: var(--radius); padding: 0; width: min(32rem, calc(100% - 2rem));
+    background: var(--surface); color: var(--text); box-shadow: 0 20px 60px #0004; }
+  dialog::backdrop { background: #0006; }
+  .dlg { padding: 1.6rem; }
+  .dlg h2 { margin: 0 0 .2rem; }
+  .dlg-actions { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1.4rem; }
   .row { display: flex; gap: .8rem; } .row > div { flex: 1; }
-  #status { margin-top: 1rem; min-height: 1.5rem; }
-  ul { padding-left: 1.2rem; } li { margin: .3rem 0; } small { opacity: .7; }
-  details { margin-top: 2rem; }
+  .rating { display: flex; gap: .15rem; }
+  .rating button { background: none; padding: .1rem .15rem; font-size: 1.6rem; color: var(--line); border-radius: 6px; }
+  .rating button.on { color: var(--star); }
+  .detail { display: flex; gap: 1.2rem; }
+  .detail .cover { width: 7.5rem; flex-shrink: 0; }
+  .detail .meta { color: var(--muted); font-size: .9rem; }
+  .desc { margin-top: 1rem; font-size: .95rem; max-height: 14rem; overflow: auto; }
+  .note { margin-top: .8rem; padding: .7rem .9rem; background: var(--accent-soft); border-radius: 10px; font-size: .95rem; }
+
+  .toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--text); color: var(--bg);
+    padding: .7rem 1.1rem; border-radius: 999px; box-shadow: var(--shadow); z-index: 20; font-size: .95rem; max-width: calc(100% - 2rem); }
+  @media (max-width: 34rem) {
+    header h1 { font-size: 1.6rem; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); }
+    .detail { flex-direction: column; } .detail .cover { width: 6rem; }
+  }
 </style>
 </head>
 <body>
-<h1>📚 I finished a book</h1>
 
-<form id="finished">
-  <label for="title">Title</label>
-  <input id="title" name="title" required maxlength="300">
-  <label for="author">Author</label>
-  <input id="author" name="author" required maxlength="200">
-  <div class="row">
-    <div>
-      <label for="finished_on">Finished on</label>
-      <input id="finished_on" name="finished_on" type="date">
+<!-- Shown when the server asks for the app password -->
+<section class="lock" id="lock" hidden>
+  <form class="lock-card" id="lock-form">
+    <div style="font-size:2.6rem" aria-hidden="true">📚</div>
+    <h1>My Reading Log</h1>
+    <p>Enter your app password to open it.</p>
+    <input id="lock-key" type="password" autocomplete="current-password" placeholder="App password" aria-label="App password" required>
+    <button class="btn-primary" type="submit">Unlock</button>
+    <div class="error" id="lock-error" role="alert"></div>
+  </form>
+</section>
+
+<main class="wrap" id="app" hidden>
+  <header>
+    <h1>My Reading Log</h1>
+    <div class="sync">
+      <span class="sync-text" id="sync-text"></span>
+      <button class="btn-ghost" id="sync-btn" type="button">↻ Sync</button>
+      <div class="menu">
+        <button class="btn-ghost" id="menu-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="More options">⋯</button>
+        <div class="menu-list" id="menu" hidden>
+          <button type="button" id="full-sync">Re-sync everything from Hardcover</button>
+          <button type="button" id="lock-btn">Lock (forget password on this device)</button>
+        </div>
+      </div>
     </div>
-    <div>
-      <label for="rating">Rating</label>
-      <select id="rating" name="rating">
-        <option value="">–</option>
-        <option>5</option><option>4</option><option>3</option><option>2</option><option>1</option>
-      </select>
-    </div>
+  </header>
+
+  <section class="stats" id="stats"></section>
+
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="Search title or author…" aria-label="Search title or author">
+    <div class="chips" id="years"></div>
   </div>
-  <label for="notes">Notes</label>
-  <textarea id="notes" name="notes" rows="3" maxlength="2000"></textarea>
-  <button type="submit">Save</button>
-</form>
-<div id="status" role="status"></div>
 
-<h2>Recently finished</h2>
-<ul id="recent"></ul>
+  <section class="grid" id="grid"></section>
+  <div class="empty" id="empty" hidden></div>
+</main>
 
-<details>
-  <summary>Sync from Hardcover</summary>
-  <p><small>Pulls books you marked Read in Hardcover. Runs automatically if the server is set up for it.</small></p>
-  <button id="sync" type="button">Sync now</button>
-</details>
+<button class="btn-primary fab" id="add-btn" type="button" hidden>＋ Log a book</button>
 
-<details>
-  <summary>API key</summary>
-  <label for="apikey">Stored only in this browser</label>
-  <input id="apikey" type="password" autocomplete="off">
-</details>
+<dialog id="add-dlg">
+  <form class="dlg" id="add-form">
+    <h2>I finished a book</h2>
+    <label for="f-title">Title</label>
+    <input id="f-title" required maxlength="300" autocomplete="off">
+    <label for="f-author">Author</label>
+    <input id="f-author" required maxlength="200" autocomplete="off">
+    <div class="row">
+      <div>
+        <label for="f-date">Finished on</label>
+        <input id="f-date" type="date">
+      </div>
+      <div>
+        <label id="rating-lbl">Rating</label>
+        <div class="rating" id="f-rating" role="radiogroup" aria-labelledby="rating-lbl"></div>
+      </div>
+    </div>
+    <label for="f-notes">Notes (optional)</label>
+    <textarea id="f-notes" rows="3" maxlength="2000" placeholder="What stayed with you?"></textarea>
+    <div class="dlg-actions">
+      <button class="btn-ghost" type="button" id="add-cancel">Cancel</button>
+      <button class="btn-primary" type="submit" id="add-save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="detail-dlg">
+  <div class="dlg">
+    <div class="detail">
+      <div id="d-cover"></div>
+      <div>
+        <h2 id="d-title"></h2>
+        <div id="d-author"></div>
+        <div class="stars" id="d-stars"></div>
+        <div class="meta" id="d-meta"></div>
+      </div>
+    </div>
+    <div class="note" id="d-notes" hidden></div>
+    <div class="desc" id="d-desc"></div>
+    <div class="dlg-actions"><button class="btn-ghost" type="button" id="d-close">Close</button></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const status = (msg) => { $("status").textContent = msg; };
-$("finished_on").valueAsDate = new Date();
-$("apikey").value = localStorage.getItem("bookfinder_api_key") || "";
-$("apikey").addEventListener("change", (e) => localStorage.setItem("bookfinder_api_key", e.target.value));
-const headers = () => {
-  const key = localStorage.getItem("bookfinder_api_key");
-  return key ? { "X-API-Key": key } : {};
-};
+const KEY = "bookfinder_api_key";
+let books = [];
+let year = "all";
+let rating = 0;
 
-async function loadRecent() {
-  const res = await fetch("/finished?limit=10");
-  const list = $("recent");
-  list.replaceChildren();
-  for (const b of await res.json()) {
-    const li = document.createElement("li");
-    li.textContent = `${b.title} — ${b.author} `;
-    const meta = document.createElement("small");
-    meta.textContent = `${b.finished_on}${b.rating ? " · " + "★".repeat(b.rating) : ""}`;
-    li.append(meta);
-    list.append(li);
+// ---------- helpers ----------
+const authHeaders = () => {
+  const k = localStorage.getItem(KEY);
+  return k ? { "X-API-Key": k } : {};
+};
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { ...authHeaders(), ...(opts.headers || {}) } });
+  if (res.status === 401) {
+    showLock(localStorage.getItem(KEY) ? "That password didn't work. Try again." : "");
+    throw new Error("locked");
   }
+  return res;
+}
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), 3500);
+}
+const stars = (n) => (n ? "★".repeat(n) + "☆".repeat(5 - n) : "");
+const fmtDate = (iso) => new Date(iso + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+}
+// Stable color per title for books without a cover image.
+function hue(text) { let h = 0; for (const c of text) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
+function placeholder(book) {
+  const d = document.createElement("div");
+  d.className = "cover placeholder";
+  const h = hue(book.title);
+  d.style.background = `linear-gradient(160deg, hsl(${h} 45% 42%), hsl(${(h + 40) % 360} 45% 28%))`;
+  d.textContent = book.title;
+  return d;
+}
+function coverEl(book) {
+  if (book.cover_url && book.cover_url.startsWith("https://")) {
+    const img = document.createElement("img");
+    img.className = "cover"; img.loading = "lazy"; img.alt = ""; img.src = book.cover_url;
+    img.onerror = () => img.replaceWith(placeholder(book));
+    return img;
+  }
+  return placeholder(book);
 }
 
-$("finished").addEventListener("submit", async (e) => {
+// ---------- lock ----------
+function showLock(msg = "") {
+  $("app").hidden = true; $("add-btn").hidden = true; $("lock").hidden = false;
+  $("lock-error").textContent = msg; $("lock-key").focus();
+}
+$("lock-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const data = Object.fromEntries(new FormData(e.target));
-  for (const k of ["rating", "notes", "finished_on"]) if (!data[k]) delete data[k];
-  if (data.rating) data.rating = Number(data.rating);
-  data.source = "form";
-  const res = await fetch("/finished", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers() },
-    body: JSON.stringify(data),
-  });
-  if (res.ok) {
+  localStorage.setItem(KEY, $("lock-key").value.trim());
+  $("lock-key").value = "";
+  try { await start(); } catch (_) { /* showLock already ran */ }
+});
+$("lock-btn").addEventListener("click", () => { localStorage.removeItem(KEY); showLock(); });
+
+// ---------- load + render ----------
+async function start() {
+  const res = await api("/finished?limit=1000");
+  books = await res.json();
+  $("lock").hidden = true; $("app").hidden = false; $("add-btn").hidden = false;
+  render();
+  loadStatus().catch(() => {});
+}
+
+function render() {
+  const thisYear = String(new Date().getFullYear());
+  const rated = books.filter((b) => b.rating);
+  const avg = rated.length ? (rated.reduce((s, b) => s + b.rating, 0) / rated.length).toFixed(1) + " ★" : "–";
+  const authors = {};
+  for (const b of books) authors[b.author] = (authors[b.author] || 0) + 1;
+  const top = Object.entries(authors).sort((a, b) => b[1] - a[1])[0];
+  const statData = [
+    [books.filter((b) => b.finished_on.startsWith(thisYear)).length, `books in ${thisYear}`],
+    [books.length, "books in total"],
+    [avg, "average rating"],
+    [top && top[1] > 1 ? top[0] : "–", "most read author"],
+  ];
+  $("stats").replaceChildren(...statData.map(([n, l]) => {
+    const d = document.createElement("div"); d.className = "stat";
+    const num = document.createElement("div"); num.className = "num"; num.textContent = n;
+    if (String(n).length > 12) num.style.fontSize = "1.1rem";
+    const lbl = document.createElement("div"); lbl.className = "lbl"; lbl.textContent = l;
+    d.append(num, lbl); return d;
+  }));
+
+  const years = [...new Set(books.map((b) => b.finished_on.slice(0, 4)))].sort().reverse();
+  $("years").replaceChildren(...["all", ...years].map((y) => {
+    const c = document.createElement("button");
+    c.className = "chip"; c.type = "button"; c.textContent = y === "all" ? "All" : y;
+    c.setAttribute("aria-pressed", String(y === year));
+    c.onclick = () => { year = y; render(); };
+    return c;
+  }));
+
+  const q = $("search").value.trim().toLowerCase();
+  const shown = books.filter((b) =>
+    (year === "all" || b.finished_on.startsWith(year)) &&
+    (!q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q)));
+  $("grid").replaceChildren(...shown.map((b) => {
+    const card = document.createElement("button");
+    card.className = "card"; card.type = "button";
+    card.setAttribute("aria-label", `${b.title} by ${b.author}`);
+    const t = document.createElement("div"); t.className = "t"; t.textContent = b.title;
+    const a = document.createElement("div"); a.className = "a"; a.textContent = b.author;
+    const s = document.createElement("div"); s.className = "stars"; s.textContent = stars(b.rating);
+    card.append(coverEl(b), t, a, s);
+    card.onclick = () => openDetail(b);
+    return card;
+  }));
+  const empty = $("empty");
+  empty.hidden = shown.length > 0;
+  empty.textContent = books.length
+    ? "No books match that search."
+    : "No books yet. Click “Sync” to pull your Hardcover history, or “Log a book”.";
+}
+$("search").addEventListener("input", render);
+
+// ---------- detail ----------
+function openDetail(b) {
+  $("d-cover").replaceChildren(coverEl(b));
+  $("d-title").textContent = b.title;
+  $("d-author").textContent = b.author;
+  $("d-stars").textContent = stars(b.rating);
+  $("d-meta").textContent = `Finished ${fmtDate(b.finished_on)} · from ${b.source === "hardcover" ? "Hardcover" : "this app"}`;
+  $("d-notes").hidden = !b.notes; $("d-notes").textContent = b.notes || "";
+  $("d-desc").textContent = b.description || "";
+  $("detail-dlg").showModal();
+}
+$("d-close").onclick = () => $("detail-dlg").close();
+
+// ---------- add a book ----------
+function drawRating() {
+  $("f-rating").replaceChildren(...[1, 2, 3, 4, 5].map((n) => {
+    const s = document.createElement("button");
+    s.type = "button"; s.textContent = "★"; s.className = n <= rating ? "on" : "";
+    s.setAttribute("role", "radio"); s.setAttribute("aria-checked", String(n === rating));
+    s.setAttribute("aria-label", `${n} star${n > 1 ? "s" : ""}`);
+    s.onclick = () => { rating = rating === n ? 0 : n; drawRating(); };
+    return s;
+  }));
+}
+$("add-btn").onclick = () => {
+  $("add-form").reset(); rating = 0; drawRating();
+  $("f-date").valueAsDate = new Date();
+  $("add-dlg").showModal(); $("f-title").focus();
+};
+$("add-cancel").onclick = () => $("add-dlg").close();
+$("add-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const data = { title: $("f-title").value.trim(), author: $("f-author").value.trim(), source: "form" };
+  if ($("f-date").value) data.finished_on = $("f-date").value;
+  if ($("f-notes").value.trim()) data.notes = $("f-notes").value.trim();
+  if (rating) data.rating = rating;
+  $("add-save").disabled = true;
+  try {
+    const res = await api("/finished", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    });
+    if (!res.ok) { toast("Couldn't save that. Check the title and author."); return; }
     const body = await res.json();
-    status(body.created ? `Saved "${body.book.title}" ✓` : `"${body.book.title}" was already logged.`);
-    e.target.reset();
-    $("finished_on").valueAsDate = new Date();
-    loadRecent();
-  } else {
-    status(res.status === 401 ? "Wrong or missing API key." : `Error ${res.status}`);
-  }
+    $("add-dlg").close();
+    toast(body.created ? `Saved “${body.book.title}” 🎉` : `“${body.book.title}” was already in your log.`);
+    await start();
+  } catch (_) { /* locked */ } finally { $("add-save").disabled = false; }
 });
 
-$("sync").addEventListener("click", async () => {
-  status("Syncing from Hardcover…");
-  const res = await fetch("/sync/hardcover", { method: "POST", headers: headers() });
-  const body = await res.json();
-  if (res.ok) {
-    status(`Hardcover: ${body.created} new, ${body.updated} updated.`);
-    loadRecent();
-  } else {
-    status(res.status === 401 ? "Wrong or missing API key." : `Error: ${body.detail}`);
-  }
-});
+// ---------- sync ----------
+async function loadStatus() {
+  const res = await api("/sync/status");
+  const s = await res.json();
+  const el = $("sync-text");
+  const dot = document.createElement("span"); dot.className = "dot";
+  let text;
+  $("sync-btn").hidden = !s.enabled;
+  $("full-sync").hidden = !s.enabled;
+  if (!s.enabled) { dot.classList.add("off"); text = "Hardcover not connected"; }
+  else if (s.last_error) { dot.classList.add("warn"); text = `Last sync failed ${ago(s.last_run_at)}`; }
+  else if (s.last_run_at) { text = `Synced ${ago(s.last_run_at)}`; }
+  else { dot.classList.add("off"); text = "Not synced yet"; }
+  if (s.enabled && s.auto_minutes) text += ` · auto every ${s.auto_minutes} min`;
+  el.replaceChildren(dot, text);
+  el.title = s.last_error || "";
+}
+async function doSync(full) {
+  const btn = $("sync-btn");
+  btn.disabled = true; btn.textContent = full ? "Re-syncing…" : "Syncing…";
+  try {
+    const res = await api(`/sync/hardcover${full ? "?full=true" : ""}`, { method: "POST" });
+    const body = await res.json();
+    if (res.ok) {
+      toast(body.created || body.updated
+        ? `Hardcover: ${body.created} new, ${body.updated} updated`
+        : "Already up to date ✓");
+      await start();
+    } else {
+      toast(`Sync failed: ${body.detail}`);
+      loadStatus().catch(() => {});
+    }
+  } catch (_) { /* locked */ } finally { btn.disabled = false; btn.textContent = "↻ Sync"; }
+}
+$("sync-btn").onclick = () => doSync(false);
+$("full-sync").onclick = () => { $("menu").hidden = true; doSync(true); };
+$("menu-btn").onclick = (e) => {
+  e.stopPropagation();
+  const m = $("menu"); m.hidden = !m.hidden;
+  $("menu-btn").setAttribute("aria-expanded", String(!m.hidden));
+};
+document.addEventListener("click", () => { $("menu").hidden = true; $("menu-btn").setAttribute("aria-expanded", "false"); });
 
-loadRecent();
+start().catch(() => {});
 </script>
 </body>
 </html>

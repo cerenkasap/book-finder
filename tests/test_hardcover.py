@@ -22,6 +22,7 @@ def user_book(id: int, updated_at: str, **overrides: Any) -> dict[str, Any]:
         "book": {
             "title": "Klara and the Sun",
             "description": "An Artificial Friend watches the world.",
+            "image": {"url": "https://assets.hardcover.app/klara.jpg"},
             "contributions": [{"author": {"name": "Kazuo Ishiguro"}}],
         },
     }
@@ -64,6 +65,7 @@ def test_maps_a_user_book() -> None:
         source="hardcover",
         hardcover_id=7,
         description="An Artificial Friend watches the world.",
+        cover_url="https://assets.hardcover.app/klara.jpg",
     )
 
 
@@ -122,6 +124,10 @@ def test_sync_pages_and_is_incremental(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (changed.created, changed.updated) == (0, 1)
     assert len(log.recent()) == 5
     assert next(b for b in log.recent() if b.title == "Book 1").rating == 2
+
+    # full=True ignores the cursor and re-reads everything.
+    everything = sync(fake.client(), log, full=True)
+    assert (everything.fetched, everything.created, everything.updated) == (5, 0, 5)
 
 
 def test_sync_adopts_a_book_logged_by_hand() -> None:
