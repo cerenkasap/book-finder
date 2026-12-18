@@ -43,11 +43,13 @@ def test_upsert_synced(log: PostgresReadingLog) -> None:
         source="hardcover",
         hardcover_id=7,
         description="An Artificial Friend.",
+        cover_url="https://assets.hardcover.app/klara.jpg",
     )
     assert log.upsert_synced(book) is True
     assert log.upsert_synced(book.model_copy(update={"rating": 2})) is False
     [row] = log.recent()
     assert row.rating == 2 and row.hardcover_id == 7
+    assert row.cover_url == "https://assets.hardcover.app/klara.jpg"
 
 
 def test_upsert_adopts_manual_row(log: PostgresReadingLog) -> None:

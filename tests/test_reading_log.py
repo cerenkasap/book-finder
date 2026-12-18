@@ -20,7 +20,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
 def test_form_page(client: TestClient) -> None:
     res = client.get("/")
     assert res.status_code == 200
-    assert "I finished a book" in res.text
+    assert "My Reading Log" in res.text
 
 
 def test_add_and_list(client: TestClient) -> None:
@@ -50,7 +50,22 @@ def test_api_key_required_when_set(client: TestClient, monkeypatch: pytest.Monke
     assert client.post("/finished", json=STONER, headers={"X-API-Key": "nope"}).status_code == 401
     ok = client.post("/finished", json=STONER, headers={"X-API-Key": "secret"})
     assert ok.status_code == 201
+    # Reading history is private too.
+    assert client.get("/finished").status_code == 401
+    assert client.get("/finished", headers={"X-API-Key": "secret"}).status_code == 200
+    assert client.get("/sync/status").status_code == 401
+    assert client.get("/").status_code == 200  # the page itself shows the unlock screen
 
 
 def test_sync_needs_token(client: TestClient) -> None:
     assert client.post("/sync/hardcover").status_code == 503
+
+
+def test_sync_status_when_disabled(client: TestClient) -> None:
+    assert client.get("/sync/status").json() == {
+        "enabled": False,
+        "auto_minutes": None,
+        "last_run_at": None,
+        "last_result": None,
+        "last_error": None,
+    }

@@ -57,6 +57,7 @@ query FinishedBooks($userId: Int!, $since: timestamptz!, $limit: Int!, $offset: 
     book {
       title
       description
+      image { url }
       contributions { author { name } }
     }
   }
@@ -162,11 +163,13 @@ def to_finished_book(row: dict[str, Any]) -> FinishedBookIn | None:
         source="hardcover",
         hardcover_id=int(row["id"]),
         description=book.get("description"),
+        cover_url=(book.get("image") or {}).get("url"),
     )
 
 
-def sync(client: HardcoverClient, log: ReadingLog) -> SyncResult:
-    cursor = log.get_cursor(SOURCE)
+def sync(client: HardcoverClient, log: ReadingLog, *, full: bool = False) -> SyncResult:
+    """full=True ignores the cursor and re-reads everything (e.g. after adding a column)."""
+    cursor = None if full else log.get_cursor(SOURCE)
     since = cursor.isoformat() if cursor else EPOCH
     rows = client.finished_since(client.user_id(), since)
     created = updated = skipped = 0

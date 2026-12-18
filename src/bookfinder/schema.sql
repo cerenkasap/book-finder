@@ -22,6 +22,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS finished_books_dedupe
 CREATE INDEX IF NOT EXISTS finished_books_finished_on ON finished_books (finished_on DESC);
 
 -- Incremental sync: remember the newest updated_at seen per source.
+-- Added after v1: cover image from Hardcover.
+ALTER TABLE finished_books ADD COLUMN IF NOT EXISTS cover_url TEXT;
+
 CREATE TABLE IF NOT EXISTS sync_state (
     source TEXT PRIMARY KEY,
     cursor TIMESTAMPTZ NOT NULL
