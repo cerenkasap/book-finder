@@ -26,6 +26,8 @@ CREATE INDEX IF NOT EXISTS finished_books_finished_on ON finished_books (finishe
 ALTER TABLE finished_books ADD COLUMN IF NOT EXISTS cover_url TEXT;
 -- Added for the public shelf: up to 3 genres from Hardcover's tags.
 ALTER TABLE finished_books ADD COLUMN IF NOT EXISTS genres TEXT[] NOT NULL DEFAULT '{}';
+-- Main cover colour (#rrggbb) for the public shelf's spines; '' = no usable cover.
+ALTER TABLE finished_books ADD COLUMN IF NOT EXISTS spine_color TEXT;
 
 CREATE TABLE IF NOT EXISTS sync_state (
     source TEXT PRIMARY KEY,

@@ -71,3 +71,22 @@ def test_cursor_roundtrip(log: PostgresReadingLog) -> None:
     log.set_cursor("hardcover", t)
     log.set_cursor("hardcover", t)
     assert log.get_cursor("hardcover") == t
+
+
+def test_spine_color_kept_until_cover_changes(log: PostgresReadingLog) -> None:
+    book = FinishedBookIn(
+        title="Dune",
+        author="Frank Herbert",
+        finished_on=date(2026, 1, 2),
+        source="hardcover",
+        hardcover_id=11,
+        cover_url="https://img.test/a.jpg",
+    )
+    log.upsert_synced(book)
+    [todo] = log.missing_spine_colors(10)
+    log.set_spine_color(todo.id, "#c87828")
+    assert log.missing_spine_colors(10) == []
+    log.upsert_synced(book.model_copy(update={"rating": 4}))
+    assert log.recent()[0].spine_color == "#c87828"  # same cover: keep it
+    log.upsert_synced(book.model_copy(update={"cover_url": "https://img.test/b.jpg"}))
+    assert log.recent()[0].spine_color is None  # new cover: work it out again

@@ -42,5 +42,9 @@ Write one short entry per decision: what, why, what breaks at scale.
   what visitors see (no notes, no ids); ratings are opt-in. The private page stays locked.
 - **Open Library covers on the public page.** Hardcover asks public sites using its
   user-uploaded images to run their own takedown process; Open Library covers by ISBN avoid that.
+- **Spine colours from the real covers, worked out on the server.** Browsers can't read
+  pixels from another site's image, so after each sync the server downloads each new cover
+  once, takes its main colour from a 64x64 thumbnail (Pillow, skipping white borders) and
+  stores it. Books without a cover fall back to a bookcloth tone picked from the title.
 - **Visitor suggestions: honeypot + per-IP rate limit + approval.** Enough for a personal
   page without CAPTCHAs or accounts.
