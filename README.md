@@ -55,17 +55,20 @@ curl localhost:8000/finished
 
 ## Public shelf
 
-`/shelf` is a read-only page you can share: your finished books on shelves by year, genre
-filters, your favourite lines from each book, and a "What should I read next?" box where
-visitors suggest books (hidden until you approve them; you get an ntfy push).
+`/shelf` is a read-only page you can share. Your finished books stand as spines on one long
+shelf (newest first, with a bookend per year). Hover or focus a spine for a card with the
+title, author, when you finished it and its genres; click it for the cover and blurb.
+Visitors can search in plain words ("short sad novels"), filter by genre, and add a
+recommendation under "What should I read next?" (hidden until you approve it; you get an
+ntfy push). Approved recommendations get their own shelf.
 It never shows private notes, and ratings are off by default (`BOOKFINDER_PUBLIC_RATINGS`).
-Quotes are imported from the yearly "My Reading Challenge" posts on your blog
-(`BOOKFINDER_BLOG_URL`), twice a day or on demand with `POST /sync/blog`.
 
 ### Credits
 
-The public shelf idea is inspired by [Shelf Portrait](https://www.shelfportrait.app/).
-Thank you for the inspiration! This is an independent implementation with its own design.
+The public shelf is inspired by [Shelf Portrait](https://www.shelfportrait.app/), built by
+Carol: the spine shelf, hover cards, typed greeting and "What should I read next?" idea all
+come from there. Thank you, Carol! This is an independent implementation with its own code
+and styling.
 
 ## Deploy (Oracle Cloud Always Free)
 

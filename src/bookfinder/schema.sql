@@ -44,15 +44,3 @@ CREATE TABLE IF NOT EXISTS suggestions (
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS suggestions_status ON suggestions (status, created_at DESC);
-
--- Quotes imported from the owner's reading-challenge blog posts (one post per year).
-CREATE TABLE IF NOT EXISTS quotes (
-    id         BIGSERIAL PRIMARY KEY,
-    year       INT NOT NULL,
-    position   INT NOT NULL,
-    book_title TEXT NOT NULL,
-    author     TEXT NOT NULL,
-    text       TEXT NOT NULL,
-    source_url TEXT NOT NULL,
-    UNIQUE (year, position)
-);

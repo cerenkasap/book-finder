@@ -14,266 +14,419 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>">
 <style>
   :root {
-    --paper: #f4efe6; --ink: #2a2420; --muted: #857a70; --line: #e2d9cb; --card: #fffdf9;
-    --wood-1: #b98a5e; --wood-2: #8a6240; --accent: #9b4a2b;
+    --bg-1: #f7f3ec; --bg-2: #ece6dc; --ink: #221d19; --muted: #8a8076; --line: #d9d0c3;
+    --card: #fffcf7; --pill: #221d19; --pill-ink: #f7f3ec; --ledge: #cbbfae; --accent: #a4502f;
     color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --paper: #1a1715; --ink: #efe8df; --muted: #a2978d; --line: #36302b; --card: #24201d;
-      --wood-1: #6d5038; --wood-2: #4a3424; --accent: #e08a62; }
+    :root { --bg-1: #1b1816; --bg-2: #141210; --ink: #f0e9df; --muted: #a0968b; --line: #3a332d;
+      --card: #26211d; --pill: #f0e9df; --pill-ink: #1b1816; --ledge: #3d352e; --accent: #e28c63; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--paper); color: var(--ink);
-    font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  html { scroll-behavior: smooth; background: var(--bg-2); }
+  body { margin: 0; min-height: 100vh; color: var(--ink);
+    background: radial-gradient(120% 900px at 50% 0%, var(--bg-1), var(--bg-2)) no-repeat;
+    font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
   .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+  .caps { text-transform: uppercase; letter-spacing: .16em; font-size: .72rem; font-weight: 600; }
   [hidden] { display: none !important; }
-  .wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.25rem; }
+  .wrap { max-width: 72rem; margin: 0 auto; padding: 0 1.25rem; }
 
-  .hero { padding: 4.5rem 0 2.5rem; text-align: center; }
-  .hero .kicker { letter-spacing: .18em; text-transform: uppercase; font-size: .75rem; color: var(--muted); }
-  .hero h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); margin: .4rem 0 .5rem; font-weight: 500; }
-  .hero p { color: var(--muted); margin: 0; }
+  .topbar { position: sticky; top: 0; z-index: 5; display: flex; justify-content: flex-end; padding: 1rem 1.25rem; pointer-events: none; }
+  .pill { pointer-events: auto; font: inherit; display: inline-flex; align-items: center; gap: .4rem; cursor: pointer;
+    border-radius: 999px; padding: .62rem 1.15rem; border: 1px solid var(--pill); background: var(--pill); color: var(--pill-ink);
+    text-decoration: none; transition: transform .15s, opacity .15s; }
+  .pill.caps { font-size: .72rem; }
+  .pill:hover { transform: translateY(-1px); }
+  .pill:disabled { opacity: .6; }
+  .pill.ghost { background: color-mix(in srgb, var(--card) 80%, transparent); color: var(--ink); border-color: var(--line);
+    backdrop-filter: blur(8px); }
 
-  .genres { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: center; margin: 0 0 2.5rem; }
-  .chip { font: inherit; font-size: .88rem; padding: .35rem .9rem; border-radius: 999px; cursor: pointer;
-    background: transparent; color: var(--ink); border: 1px solid var(--line); }
-  .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .hero { text-align: center; padding: 2.5rem 1.25rem 1.6rem; }
+  .hero > .caps { color: var(--muted); }
+  .hero h1 { font-style: italic; font-weight: 400; font-size: clamp(2.3rem, 6.5vw, 4.2rem); line-height: 1.1;
+    margin: .7rem 0 1.6rem; min-height: 1.1em; }
+  .caret { display: inline-block; width: 2px; height: .9em; margin-left: .08em; background: currentColor;
+    vertical-align: -.08em; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
 
-  section.year { margin-bottom: 3rem; }
-  .year-head { display: flex; align-items: baseline; gap: .7rem; margin-bottom: .9rem; }
-  .year-head h2 { margin: 0; font-size: 1.6rem; font-weight: 500; }
-  .year-head span { color: var(--muted); font-size: .9rem; }
+  .search { display: block; max-width: 34rem; margin: 0 auto 1.4rem; position: relative; }
+  .search input { width: 100%; font: italic 1.15rem "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--line);
+    padding: .55rem 2rem .55rem 2rem; text-align: center; -webkit-appearance: none; appearance: none; border-radius: 0; }
+  .search input::-webkit-search-cancel-button { display: none; }
+  .search input:focus { outline: none; border-bottom-color: var(--ink); }
+  .search input::placeholder { color: var(--muted); }
+  .search .clear { position: absolute; right: 0; top: 50%; transform: translateY(-50%); border: 0; background: none;
+    color: var(--muted); font-size: 1.3rem; cursor: pointer; }
+  .status { text-align: center; color: var(--muted); min-height: 1.3rem; margin: -.6rem 0 .8rem; font-size: .9rem; }
 
-  /* A shelf: covers stand on a wooden ledge and scroll sideways. */
-  /* Every cover has the same width and 2:3 shape, so the ledge sits at a fixed height. */
-  .shelf { position: relative; --w: 8.2rem; --pad: .8rem; }
-  .row { position: relative; display: flex; gap: 1.1rem; overflow-x: auto; padding: var(--pad) .3rem .6rem;
-    scroll-snap-type: x proximity; scrollbar-width: thin; align-items: flex-start; }
-  .ledge { position: absolute; left: 0; right: 0; top: calc(var(--pad) + var(--w) * 1.5 - 2px); height: 14px;
-    border-radius: 3px; background: linear-gradient(180deg, var(--wood-1), var(--wood-2));
-    box-shadow: 0 8px 14px -8px #0007; pointer-events: none; }
-  .book { flex: 0 0 auto; width: var(--w); scroll-snap-align: start; background: none; border: 0; padding: 0;
-    cursor: pointer; text-align: left; color: inherit; font: inherit; }
-  .book:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
-  .cover { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 2px 4px 4px 2px;
-    box-shadow: inset 3px 0 6px #0003, 0 2px 6px #0003; transition: transform .2s; background: var(--line); }
-  .book:hover .cover { transform: translateY(-6px) rotate(-1deg); }
-  .cover.ph { display: grid; place-items: center; padding: .7rem; text-align: center; color: #fff8ee;
-    font-size: .95rem; line-height: 1.25; overflow: hidden; }
-  .caption { padding: 1.3rem .1rem 0; }
-  .caption .t { font-size: .92rem; font-weight: 600; line-height: 1.25; display: -webkit-box;
-    -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .caption .a { font-size: .82rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .genres { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: center; margin: 0 auto; max-width: 56rem; }
+  .chip { font: inherit; text-transform: inherit; letter-spacing: inherit; padding: .42rem .9rem; border-radius: 999px; cursor: pointer;
+    background: transparent; color: var(--ink); border: 1px solid var(--line); transition: background .15s; }
+  .chip:hover { border-color: var(--ink); }
+  .chip[aria-pressed="true"] { background: var(--pill); color: var(--pill-ink); border-color: var(--pill); }
 
-  .quotes { margin: 1rem 0 3.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
-  .quote { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.3rem 1.4rem; margin: 0; }
-  .quote p { margin: 0 0 .8rem; font-size: 1.1rem; line-height: 1.5; }
-  .quote footer { color: var(--muted); font-size: .88rem; }
+  /* The shelf: one long row of spines that scrolls sideways and fades at both ends. */
+  .shelf { position: relative; }
+  .row { display: flex; justify-content: safe center; align-items: flex-end; gap: 3px; overflow-x: auto; overflow-y: hidden;
+    padding: 3rem 12vw 0; min-height: 21rem; scrollbar-width: none; cursor: grab;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+            mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
+  .row::-webkit-scrollbar { display: none; }
+  .row.dragging { cursor: grabbing; user-select: none; }
+  .row.dragging .spine { pointer-events: none; }
+  .ledge { height: 10px; margin: 0 4vw; border-radius: 2px; background: var(--ledge);
+    box-shadow: 0 10px 18px -10px #0006; }
+  .spine { --h: 220px; --w: 38px; --c: #7a4a3a; flex: 0 0 auto; height: var(--h); width: var(--w); padding: .7rem 0;
+    border: 0; border-radius: 3px 3px 1px 1px; cursor: pointer; color: var(--fg, #fbf5ec);
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: .4rem; overflow: hidden;
+    background:
+      linear-gradient(90deg, #0000002e, #ffffff1f 22%, #0000 45%, #00000014 80%, #00000038),
+      repeating-linear-gradient(0deg, #ffffff08 0 2px, #0000 2px 5px),
+      var(--c);
+    box-shadow: inset 0 0 0 1px #00000018;
+    transition: transform .22s cubic-bezier(.2,.8,.3,1.3);
+    animation: rise .6s backwards cubic-bezier(.2,.8,.3,1); animation-delay: calc(var(--i, 0) * 18ms); }
+  @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
+  .spine:hover, .spine:focus-visible { transform: translateY(-14px); }
+  .spine:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .spine .t, .spine .a { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
+  .spine .t { font-size: .84rem; line-height: 1.1; min-height: 0; flex: 1 1 auto; }
+  .spine .a { font-size: .56rem; letter-spacing: .12em; text-transform: uppercase; opacity: .75; max-height: 3.2rem; flex: 0 0 auto; }
+  .spine .band { flex: 0 0 auto; width: 70%; height: 4px; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; opacity: .45; }
+  .bookend { flex: 0 0 auto; align-self: flex-end; width: 2.6rem; height: 5.5rem; margin: 0 .6rem; border-radius: 3px 16px 0 0;
+    background: var(--ledge); display: grid; place-items: center; color: var(--ink); }
+  .bookend span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: .78rem; letter-spacing: .14em; font-weight: 600; }
+  .empty { text-align: center; color: var(--muted); padding: 2rem 0 0; font-style: italic; }
+  .hint { text-align: center; color: var(--muted); font-size: .8rem; margin: .8rem 0 0; }
 
-  .next { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 2rem; margin: 1rem 0 4rem; }
-  .next h2 { margin: 0 0 .3rem; font-size: 1.7rem; font-weight: 500; }
-  .next > p { color: var(--muted); margin: 0 0 1.2rem; }
-  .form { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
-  .form .full { grid-column: 1 / -1; }
-  .form input, .form textarea { font: inherit; color: inherit; width: 100%; padding: .7rem .85rem; border-radius: 10px;
-    border: 1px solid var(--line); background: var(--paper); }
-  .form input:focus, .form textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .form button { justify-self: start; font: inherit; font-weight: 600; border: 0; border-radius: 999px;
-    padding: .7rem 1.4rem; background: var(--accent); color: #fff; cursor: pointer; }
-  .form button:disabled { opacity: .6; }
-  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
-  .msg { min-height: 1.4rem; margin-top: .6rem; color: var(--muted); }
-  .suggested { margin-top: 1.6rem; }
-  .suggested h3 { font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 .6rem; font-weight: 600; }
-  .suggested ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .45rem; }
-  .suggested li span { color: var(--muted); }
+  /* Hover card */
+  .tip { position: fixed; z-index: 20; width: 15.5rem; padding: .95rem 1.05rem; border-radius: 14px; pointer-events: none;
+    background: var(--card); color: var(--ink); box-shadow: 0 18px 50px #0003, 0 0 0 1px var(--line);
+    opacity: 0; transform: translateY(6px); transition: opacity .15s, transform .15s; left: 0; top: 0; }
+  .tip.on { opacity: 1; transform: none; }
+  .tip .tt { font-size: 1.15rem; line-height: 1.2; }
+  .tip .ta { color: var(--muted); margin-top: .3rem; }
+  .tip .tm { color: var(--muted); font-size: .82rem; margin-top: .55rem; }
+  .tip .tg { display: inline-block; margin-top: .5rem; padding: .15rem .55rem; border-radius: 999px; border: 1px solid var(--line);
+    font-size: .62rem; }
 
-  .empty { text-align: center; color: var(--muted); padding: 3rem 0; }
-  footer.site { text-align: center; color: var(--muted); font-size: .85rem; padding: 0 0 3rem; }
+  .next { text-align: center; padding: 4.5rem 1.25rem 0; }
+  .next h2 { font-style: italic; font-weight: 400; font-size: clamp(1.9rem, 4.5vw, 2.8rem); margin: 0 0 .5rem; }
+  .next .caps { color: var(--muted); display: block; margin-bottom: 1.1rem; }
+  .next .pill.caps { display: inline-flex; color: var(--pill-ink); margin: 0; }
+  #rec-shelf .row { min-height: 18rem; }
+
+  footer.site { text-align: center; color: var(--muted); font-size: .85rem; padding: 3.5rem 1rem 4rem; }
   footer.site a { color: inherit; }
-  footer.site .credit { display: block; margin-top: .3rem; font-style: italic; }
-  .dlg .q { margin: 1rem 0 0; padding: .9rem 1.1rem; border-left: 3px solid var(--accent); background: var(--paper);
-    border-radius: 0 10px 10px 0; font-size: 1.05rem; }
+  footer.site .credit { display: block; margin-top: .35rem; font-style: italic; }
 
-  dialog { border: 0; border-radius: 18px; padding: 0; width: min(34rem, calc(100% - 2rem));
+  dialog { border: 0; border-radius: 20px; padding: 0; width: min(32rem, calc(100% - 2rem));
     background: var(--card); color: var(--ink); box-shadow: 0 24px 70px #0005; }
-  dialog::backdrop { background: #0007; }
-  .dlg { padding: 1.6rem; }
-  .dlg-top { display: flex; gap: 1.2rem; }
-  .dlg-top .cover { width: 7rem; flex-shrink: 0; }
-  .dlg h2 { margin: 0 0 .2rem; font-size: 1.5rem; font-weight: 500; }
+  dialog::backdrop { background: #0006; backdrop-filter: blur(3px); }
+  .dlg { padding: 1.6rem; margin: 0; }
+  .dlg-top { display: flex; gap: 1.2rem; align-items: flex-start; }
+  .dlg-top img { width: 6.5rem; aspect-ratio: 2/3; object-fit: cover; border-radius: 3px; box-shadow: 0 6px 18px #0003; flex-shrink: 0; }
+  .dlg h2 { margin: 0 0 .25rem; font-size: 1.5rem; font-weight: 400; font-style: italic; line-height: 1.2; }
   .dlg .a { color: var(--muted); }
+  .dlg .m { color: var(--muted); font-size: .85rem; margin-top: .6rem; }
   .tags { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: .6rem; }
-  .tags span { font-size: .78rem; padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-  .dlg .desc { margin-top: 1rem; max-height: 15rem; overflow: auto; font-size: .95rem; }
-  .dlg .close { margin-top: 1.2rem; float: right; font: inherit; border: 1px solid var(--line); background: none;
-    color: inherit; border-radius: 999px; padding: .45rem 1.1rem; cursor: pointer; }
-  @media (max-width: 36rem) {
-    .hero { padding-top: 3rem; }
-    .shelf { --w: 6.6rem; }
-    .form { grid-template-columns: 1fr; }
-    .next { padding: 1.4rem; }
+  .tags span { padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: .62rem; }
+  .dlg .desc { margin-top: 1rem; max-height: 14rem; overflow: auto; font-size: .94rem; }
+  .dlg .desc:empty { display: none; }
+  .dlg .actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1.3rem; }
+  .form { display: grid; gap: .65rem; margin-top: 1rem; }
+  .form input, .form textarea { font: inherit; color: inherit; width: 100%; padding: .7rem .85rem; border-radius: 12px;
+    border: 1px solid var(--line); background: transparent; }
+  .form input:focus, .form textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .msg { min-height: 1.3rem; color: var(--muted); font-size: .9rem; }
+
+  @media (max-width: 40rem) {
+    .hero { padding-top: 1rem; }
+    .row { padding-left: 6vw; padding-right: 6vw; min-height: 18rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spine { animation: none; transition: none; }
+    .caret { animation: none; }
+    html { scroll-behavior: auto; }
   }
 </style>
 </head>
 <body>
-<main class="wrap">
+<nav class="topbar">
+  <a class="pill ghost caps" href="#next">Recommend a book</a>
+</nav>
+
+<main>
   <header class="hero">
-    <div class="kicker">Welcome to</div>
-    <h1 class="serif" id="owner">{{TITLE}}</h1>
-    <p id="count"></p>
+    <div class="caps">A personal reading archive</div>
+    <h1 class="serif" aria-label="Welcome to {{TITLE}}"><span id="typed" aria-hidden="true"></span><span class="caret" aria-hidden="true"></span></h1>
+    <label class="search">
+      <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search my books" aria-label="Search books">
+      <button class="clear" id="q-clear" type="button" aria-label="Clear search" hidden>×</button>
+    </label>
+    <div class="status" id="status" role="status"></div>
+    <nav class="genres caps" id="genres" aria-label="Filter by genre"></nav>
   </header>
 
-  <nav class="genres" id="genres" aria-label="Filter by genre"></nav>
-  <div id="shelves"></div>
-  <div class="empty" id="empty" hidden>Nothing on this shelf yet.</div>
-
-  <section id="quotes-wrap" hidden>
-    <div class="year-head"><h2 class="serif">Lines I kept</h2></div>
-    <div class="quotes" id="quotes"></div>
-    <div style="text-align:center;margin:-2rem 0 3.5rem"><button class="chip" type="button" id="more-quotes" hidden>Show more lines</button></div>
+  <section class="shelf" aria-label="Books I've read">
+    <div class="row" id="row"></div>
+    <div class="ledge"></div>
   </section>
+  <div class="empty serif" id="empty" hidden>No books match that. Try other words.</div>
+  <p class="hint" id="hint">Hover a spine to peek, click to open. Drag or scroll sideways to browse.</p>
 
-  <section class="next" aria-labelledby="next-title">
+  <section class="next" id="next" aria-labelledby="next-title">
     <h2 class="serif" id="next-title">What should I read next?</h2>
-    <p>Loved a book you think I'd like? Leave it here.</p>
-    <form class="form" id="suggest">
-      <input id="s-title" placeholder="Book title" aria-label="Book title" required maxlength="200">
-      <input id="s-author" placeholder="Author (optional)" aria-label="Author" maxlength="120">
-      <input id="s-name" placeholder="Your name (optional)" aria-label="Your name" maxlength="60">
-      <div class="hp" aria-hidden="true"><input id="s-website" tabindex="-1" autocomplete="off"></div>
-      <textarea class="full" id="s-message" rows="2" placeholder="Why I'd love it (optional)" aria-label="Why" maxlength="500"></textarea>
-      <button type="submit" id="s-send">Suggest</button>
-    </form>
-    <div class="msg" id="s-msg" role="status"></div>
-    <div class="suggested" id="suggested" hidden>
-      <h3>Suggested by friends</h3>
-      <ul id="suggested-list"></ul>
-    </div>
+    <span class="caps" id="rec-count"></span>
+    <button class="pill caps" type="button" id="open-suggest">Add a recommendation</button>
+  </section>
+  <section class="shelf" id="rec-shelf" aria-label="Recommended to me" hidden>
+    <div class="row" id="rec-row"></div>
+    <div class="ledge"></div>
   </section>
 </main>
+
 <footer class="site">
   Made with <a href="https://github.com/cerenkasap/book-finder">book-finder</a>.
-  <span class="credit">Inspired by <a href="https://www.shelfportrait.app/" rel="noopener">Shelf Portrait</a>. Thank you for the idea!</span>
+  <span class="credit">Inspired by Carol's <a href="https://www.shelfportrait.app/" rel="noopener">Shelf Portrait</a>. Thank you, Carol!</span>
 </footer>
+
+<div class="tip" id="tip" aria-hidden="true">
+  <div class="tt serif" id="tip-t"></div>
+  <div class="ta caps" id="tip-a"></div>
+  <div class="tm" id="tip-m"></div>
+  <span class="tg caps" id="tip-g"></span>
+</div>
 
 <dialog id="dlg">
   <div class="dlg">
     <div class="dlg-top">
-      <div id="d-cover"></div>
+      <img id="d-cover" alt="" hidden>
       <div>
         <h2 class="serif" id="d-title"></h2>
-        <div class="a" id="d-author"></div>
-        <div class="tags" id="d-tags"></div>
+        <div class="a caps" id="d-author"></div>
+        <div class="m" id="d-meta"></div>
+        <div class="tags caps" id="d-tags"></div>
       </div>
     </div>
-    <blockquote class="q serif" id="d-quote" hidden></blockquote>
     <div class="desc" id="d-desc"></div>
-    <button class="close" type="button" id="d-close">Close</button>
+    <div class="actions"><button class="pill ghost caps" type="button" data-close>Close</button></div>
   </div>
+</dialog>
+
+<dialog id="suggest-dlg">
+  <form class="dlg" id="suggest">
+    <h2 class="serif">Recommend me a book</h2>
+    <div class="a">Loved something you think I'd like? I read every one.</div>
+    <div class="form">
+      <input id="s-title" placeholder="Book title" aria-label="Book title" required maxlength="200">
+      <input id="s-author" placeholder="Author (optional)" aria-label="Author" maxlength="120">
+      <input id="s-name" placeholder="Your name (optional)" aria-label="Your name" maxlength="60">
+      <div class="hp" aria-hidden="true"><input id="s-website" tabindex="-1" autocomplete="off"></div>
+      <textarea id="s-message" rows="2" placeholder="Why I'd love it (optional)" aria-label="Why" maxlength="500"></textarea>
+      <div class="msg" id="s-msg" role="status"></div>
+    </div>
+    <div class="actions">
+      <button class="pill ghost caps" type="button" data-close>Cancel</button>
+      <button class="pill caps" type="submit" id="s-send">Send</button>
+    </div>
+  </form>
 </dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
-let data = { books: [], genres: [], suggestions: [], owner: "" };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+if (matchMedia("(hover: none)").matches) $("hint").textContent = "Tap a spine to open it. Swipe to browse.";
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let data = { books: [], genres: [], suggestions: [], owner: "", title: "" };
 let genre = null;
-let quoteLimit = 6;
+let query = "";
 
-// Some quotes keep their own marks (quoted speech inside); only wrap the rest.
-const wrapQ = (t) => (/^["“”'‘]/.test(t) ? t : `“${t}”`);
-function hue(t) { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
-function placeholder(b) {
-  const d = document.createElement("div");
-  d.className = "cover ph serif";
-  const h = hue(b.title);
-  d.style.background = `linear-gradient(165deg, hsl(${h} 38% 40%), hsl(${(h + 30) % 360} 40% 24%))`;
-  d.textContent = b.title;
-  return d;
+// Stable pseudo-random numbers per title (FNV-1a), so a book always gets the same spine.
+function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+// Bookcloth tones: [background, text].
+const CLOTH = [["#7b3b2f","#f6ead8"],["#2f4a5c","#efe6d6"],["#4b5d3a","#f1ead9"],["#c9a96a","#2a2018"],["#e6dccb","#3a2e25"],
+  ["#5a3e5d","#f3e8dc"],["#1f2a36","#e9d9b5"],["#a8603c","#fbefe0"],["#8c8a6e","#1f1c16"],["#33413b","#e8dcc2"],
+  ["#b8463b","#fff3e6"],["#d8c3a0","#3b2f26"],["#3c3a5c","#efe4d2"],["#6e5a43","#f4ead8"],["#2d5c57","#f3ead8"]];
+function spineStyle(title, i) {
+  const h = hash(title);
+  const [bg, fg] = CLOTH[h % CLOTH.length];
+  const height = 176 + (h >>> 4) % 92;                                                 // 176–267 px
+  const width = Math.min(56, 28 + Math.round(title.length * 0.35) + ((h >>> 9) % 10)); // longer titles, thicker books
+  return `--c:${bg};--fg:${fg};--h:${height}px;--w:${width}px;--i:${Math.min(i, 60)}`;
 }
-function cover(b) {
-  if (!b.cover_url || !b.cover_url.startsWith("https://")) return placeholder(b);
-  const img = document.createElement("img");
-  img.className = "cover"; img.alt = ""; img.loading = "lazy"; img.src = b.cover_url;
-  img.onerror = () => img.replaceWith(placeholder(b));
-  return img;
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const finished = (iso) => `Finished ${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
+
+// ---- Search: plain words over title, author, genres and blurb; best matches first.
+const STOP = new Set("a an and the of to in on for with about me my i some any book books read like that is are by".split(" "));
+const words = (s) => s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}\s-]/gu, " ").split(/\s+/)
+  .filter((w) => w.length > 1 && !STOP.has(w));
+// Everyday words people search with, mapped to the genre names Hardcover uses.
+const ALIASES = { funny: "humor", hilarious: "humor", sad: "literary", scary: "horror", spooky: "horror",
+  love: "romance", romantic: "romance", space: "sci-fi", future: "sci-fi", magic: "fantasy", dragons: "fantasy",
+  murder: "mystery", crime: "mystery", thriller: "thriller", biography: "memoir", biographies: "memoir",
+  true: "memoir", life: "memoir", mind: "psychology", habits: "self help", calm: "self help", past: "history" };
+function score(b, terms) {
+  const title = b.title.toLowerCase(), author = b.author.toLowerCase();
+  const genres = b.genres.join(" ").toLowerCase(), desc = (b.description || "").toLowerCase();
+  let s = 0;
+  for (const t of terms) {
+    if (ALIASES[t] && genres.includes(ALIASES[t])) s += 3;
+    const stem = t.length > 4 ? t.replace(/(ies|es|s|ing|ed)$/, "") : t; // "mysteries" finds "mystery"
+    if (title.includes(stem)) s += 5;
+    if (author.includes(stem)) s += 4;
+    if (genres.includes(stem)) s += 3;
+    if (desc.includes(stem)) s += 1;
+  }
+  return s;
+}
+function visible() {
+  let books = data.books.filter((b) => !genre || b.genres.includes(genre));
+  const terms = words(query);
+  if (terms.length) {
+    books = books.map((b) => [b, score(b, terms)]).filter(([, s]) => s > 0)
+      .sort((x, y) => y[1] - x[1]).map(([b]) => b);
+  }
+  return { books, searching: terms.length > 0 };
+}
+
+// ---- Hover card
+const tip = $("tip");
+function showTip(target, info) {
+  $("tip-t").textContent = info.title;
+  $("tip-a").textContent = info.author || "";
+  $("tip-m").textContent = info.meta;
+  $("tip-g").textContent = info.genre || ""; $("tip-g").hidden = !info.genre;
+  const r = target.getBoundingClientRect();
+  tip.classList.add("on");
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+  const top = r.top - h - 12 > 8 ? r.top - h - 12 : r.bottom + 12;
+  tip.style.left = `${left}px`; tip.style.top = `${top}px`;
+}
+const hideTip = () => tip.classList.remove("on");
+addEventListener("scroll", hideTip, { passive: true });
+
+function spine(info, i, onOpen) {
+  const s = el("button", "spine serif");
+  s.type = "button";
+  s.style.cssText = spineStyle(info.title, i);
+  s.setAttribute("aria-label", info.author ? `${info.title} by ${info.author}` : info.title);
+  s.append(el("span", "band"), el("span", "t", info.title), el("span", "a", info.author ? info.author.split(" ").at(-1) : ""));
+  s.addEventListener("pointerenter", () => showTip(s, info));
+  s.addEventListener("pointerleave", hideTip);
+  s.addEventListener("focus", () => showTip(s, info));
+  s.addEventListener("blur", hideTip);
+  if (onOpen) s.addEventListener("click", () => { hideTip(); onOpen(); });
+  return s;
 }
 
 function render() {
-  $("count").textContent = `${data.books.length} book${data.books.length === 1 ? "" : "s"} read`;
+  hideTip();
+  const { books, searching } = visible();
+  const n = data.books.length;
+  $("q").placeholder = innerWidth < 500 ? `Search my ${n} books` : `Search my ${n} book${n === 1 ? "" : "s"}, e.g. "funny memoirs"`;
+  $("q-clear").hidden = !query;
+  $("status").textContent = searching ? `${books.length} match${books.length === 1 ? "" : "es"}` : "";
+
   $("genres").hidden = data.genres.length === 0;
   $("genres").replaceChildren(...[null, ...data.genres].map((g) => {
-    const c = document.createElement("button");
-    c.className = "chip"; c.type = "button"; c.textContent = g || "All";
-    c.setAttribute("aria-pressed", String(g === genre));
+    const c = el("button", "chip", g || "All");
+    c.type = "button"; c.setAttribute("aria-pressed", String(g === genre));
     c.onclick = () => { genre = g; render(); };
     return c;
   }));
 
-  const shown = data.books.filter((b) => !genre || b.genres.includes(genre));
-  const byYear = {};
-  for (const b of shown) (byYear[b.finished_on.slice(0, 4)] ||= []).push(b);
-  $("shelves").replaceChildren(...Object.keys(byYear).sort().reverse().map((y) => {
-    const sec = document.createElement("section"); sec.className = "year";
-    const head = document.createElement("div"); head.className = "year-head";
-    const h2 = document.createElement("h2"); h2.className = "serif"; h2.textContent = y;
-    const n = document.createElement("span"); n.textContent = `${byYear[y].length} book${byYear[y].length === 1 ? "" : "s"}`;
-    head.append(h2, n);
-    const shelf = document.createElement("div"); shelf.className = "shelf";
-    const row = document.createElement("div"); row.className = "row";
-    for (const b of byYear[y]) {
-      const el = document.createElement("button");
-      el.className = "book"; el.type = "button";
-      el.setAttribute("aria-label", `${b.title} by ${b.author}`);
-      const cap = document.createElement("div"); cap.className = "caption";
-      const t = document.createElement("div"); t.className = "t"; t.textContent = b.title;
-      const a = document.createElement("div"); a.className = "a"; a.textContent = b.author;
-      cap.append(t, a);
-      el.append(cover(b), cap);
-      el.onclick = () => open(b);
-      row.append(el);
+  // Newest first, with a bookend at each year (not while ranking search results).
+  const items = []; let year = null;
+  books.forEach((b, i) => {
+    const y = b.finished_on.slice(0, 4);
+    if (!searching && y !== year) {
+      year = y;
+      const be = el("div", "bookend"); be.setAttribute("aria-hidden", "true"); be.append(el("span", "", y));
+      items.push(be);
     }
-    const ledge = document.createElement("div"); ledge.className = "ledge";
-    shelf.append(ledge, row);
-    sec.append(head, shelf);
-    return sec;
-  }));
-  $("empty").hidden = shown.length > 0;
+    items.push(spine({ title: b.title, author: b.author, meta: finished(b.finished_on), genre: b.genres[0] }, i, () => open(b)));
+  });
+  $("row").replaceChildren(...items);
+  $("row").scrollLeft = 0;
+  $("empty").hidden = books.length > 0 || n === 0;
+  $("hint").hidden = books.length === 0;
 
-  const list = $("suggested-list");
-  list.replaceChildren(...data.suggestions.map((s) => {
-    const li = document.createElement("li");
-    li.append(s.title);
-    if (s.author) { const a = document.createElement("span"); a.textContent = ` by ${s.author}`; li.append(a); }
-    if (s.suggested_by) { const w = document.createElement("span"); w.textContent = ` · from ${s.suggested_by}`; li.append(w); }
-    return li;
-  }));
-  $("suggested").hidden = data.suggestions.length === 0;
-
-  const all = (data.quotes || []).filter((q) => !genre || shown.some((b) => b.title === q.book_title));
-  const quotes = all.slice(0, quoteLimit);
-  $("quotes-wrap").hidden = all.length === 0;
-  $("more-quotes").hidden = all.length <= quoteLimit;
-  $("quotes").replaceChildren(...quotes.map((q) => {
-    const fig = document.createElement("blockquote"); fig.className = "quote";
-    const p = document.createElement("p"); p.className = "serif"; p.textContent = wrapQ(q.text);
-    const f = document.createElement("footer"); f.textContent = `${q.book_title} · ${q.author} · ${q.year}`;
-    fig.append(p, f); return fig;
-  }));
+  const recs = data.suggestions;
+  $("rec-count").textContent = recs.length
+    ? `${recs.length} recommendation${recs.length === 1 ? "" : "s"} so far` : "Be the first to recommend one";
+  $("rec-shelf").hidden = recs.length === 0;
+  $("rec-row").replaceChildren(...recs.map((s, i) => spine({
+    title: s.title, author: s.author,
+    meta: s.suggested_by ? `Recommended by ${s.suggested_by}` : "Recommended by a friend",
+  }, i)));
 }
 
 function open(b) {
-  $("d-cover").replaceChildren(cover(b));
+  const img = $("d-cover");
+  img.hidden = true; img.removeAttribute("src");
+  if (b.cover_url && b.cover_url.startsWith("https://")) {
+    img.onload = () => { img.hidden = false; }; img.onerror = () => { img.hidden = true; };
+    img.src = b.cover_url;
+  }
   $("d-title").textContent = b.title;
   $("d-author").textContent = b.author;
-  $("d-tags").replaceChildren(...b.genres.map((g) => { const s = document.createElement("span"); s.textContent = g; return s; }));
-  $("d-quote").hidden = !b.quote; $("d-quote").textContent = b.quote ? wrapQ(b.quote) : "";
+  $("d-meta").textContent = finished(b.finished_on);
+  $("d-tags").replaceChildren(...b.genres.map((g) => el("span", "", g)));
   $("d-desc").textContent = b.description || "";
   $("dlg").showModal();
 }
-$("more-quotes").onclick = () => { quoteLimit += 12; render(); };
-$("d-close").onclick = () => $("dlg").close();
-$("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) $("dlg").close(); });
+for (const d of document.querySelectorAll("dialog")) {
+  d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });
+}
 
+// ---- Drag to scroll with a mouse; touch and trackpads scroll natively.
+for (const row of [$("row"), $("rec-row")]) {
+  let startX = 0, startLeft = 0, moved = false;
+  row.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    startX = e.clientX; startLeft = row.scrollLeft; moved = false;
+    const move = (ev) => {
+      const dx = ev.clientX - startX;
+      if (!moved && Math.abs(dx) > 5) { moved = true; row.classList.add("dragging"); hideTip(); }
+      if (moved) row.scrollLeft = startLeft - dx;
+    };
+    const up = () => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up);
+      setTimeout(() => row.classList.remove("dragging"), 0);
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  });
+  row.addEventListener("click", (e) => { if (row.classList.contains("dragging")) e.stopPropagation(); }, true);
+  row.addEventListener("scroll", hideTip, { passive: true });
+}
+
+// ---- Search box
+let debounce;
+$("q").addEventListener("input", () => {
+  clearTimeout(debounce);
+  debounce = setTimeout(() => { query = $("q").value; render(); }, 120);
+});
+$("q-clear").onclick = () => { $("q").value = ""; query = ""; render(); $("q").focus(); };
+
+// ---- Typed greeting
+function typeTitle(title) {
+  const full = "Welcome to " + (title.startsWith("My ") ? "my " + title.slice(3) : title);
+  const target = $("typed");
+  if (reduceMotion) { target.textContent = full; return; }
+  let i = 0;
+  const step = () => { target.textContent = full.slice(0, ++i); if (i < full.length) setTimeout(step, 45 + Math.random() * 60); };
+  setTimeout(step, 300);
+}
+
+// ---- Recommendations
+$("open-suggest").onclick = () => { $("s-msg").textContent = ""; $("suggest-dlg").showModal(); $("s-title").focus(); };
 $("suggest").addEventListener("submit", async (e) => {
   e.preventDefault();
   const body = { title: $("s-title").value.trim() };
@@ -285,14 +438,14 @@ $("suggest").addEventListener("submit", async (e) => {
     const res = await fetch("/api/suggestions", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
-    if (res.ok) { $("suggest").reset(); $("s-msg").textContent = "Thank you! I'll take a look. 📖"; }
+    if (res.ok) { $("suggest").reset(); $("s-msg").textContent = "Thank you! It'll appear on the shelf once I've seen it. 📖"; }
     else if (res.status === 429) { $("s-msg").textContent = "You've sent a lot already. Please try again later."; }
     else { $("s-msg").textContent = "Something went wrong. Please check the title."; }
   } catch (_) { $("s-msg").textContent = "Couldn't send. Check your connection."; }
   finally { $("s-send").disabled = false; }
 });
 
-fetch("/api/shelf").then((r) => r.json()).then((d) => { data = d; render(); });
+fetch("/api/shelf").then((r) => r.json()).then((d) => { data = d; typeTitle(d.title); render(); });
 </script>
 </body>
 </html>

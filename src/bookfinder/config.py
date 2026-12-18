@@ -30,9 +30,6 @@ class Settings(BaseSettings):
     # ntfy topic for phone pushes (new book suggestions). Unset = no pushes.
     ntfy_topic: str | None = None
     ntfy_server: str = "https://ntfy.sh"
-    # Your blog (Wix) with yearly "My Reading Challenge" posts; quotes are imported from it.
-    blog_url: str | None = None
-    blog_sync_hours: int = 12
 
 
 settings = Settings()

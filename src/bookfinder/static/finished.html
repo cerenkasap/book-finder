@@ -137,7 +137,6 @@
         <div class="menu-list" id="menu" hidden>
           <button type="button" id="open-shelf">View my public shelf ↗</button>
           <button type="button" id="open-suggestions">Book suggestions from visitors</button>
-          <button type="button" id="blog-sync">Import quotes from my blog</button>
           <button type="button" id="full-sync">Re-sync everything from Hardcover</button>
           <button type="button" id="lock-btn">Lock (forget password on this device)</button>
         </div>
@@ -426,14 +425,6 @@ async function doSync(full) {
   } catch (_) { /* locked */ } finally { btn.disabled = false; btn.textContent = "↻ Sync"; }
 }
 $("open-shelf").onclick = () => window.open("/shelf", "_blank", "noopener");
-$("blog-sync").onclick = async () => {
-  toast("Importing quotes…");
-  try {
-    const res = await api("/sync/blog", { method: "POST" });
-    const body = await res.json();
-    toast(res.ok ? `Imported ${body.quotes} quotes from ${body.posts} posts ✓` : `Import failed: ${body.detail}`);
-  } catch (_) { /* locked */ }
-};
 async function loadSuggestions() {
   const res = await api("/suggestions");
   const items = await res.json();

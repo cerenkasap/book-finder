@@ -42,8 +42,5 @@ Write one short entry per decision: what, why, what breaks at scale.
   what visitors see (no notes, no ids); ratings are opt-in. The private page stays locked.
 - **Open Library covers on the public page.** Hardcover asks public sites using its
   user-uploaded images to run their own takedown process; Open Library covers by ISBN avoid that.
-- **Quotes scraped from the blog, not retyped.** The yearly posts follow "Title by Author"
-  then a quoted paragraph; a small HTML parser pairs them (O(n)). Each year is replaced in
-  one transaction, and a year that parses to zero quotes is never wiped.
 - **Visitor suggestions: honeypot + per-IP rate limit + approval.** Enough for a personal
   page without CAPTCHAs or accounts.

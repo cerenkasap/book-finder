@@ -15,14 +15,6 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Res
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-from bookfinder.blog import (
-    BlogSyncResult,
-    InMemoryQuoteStore,
-    PostgresQuoteStore,
-    QuoteStore,
-    normalize_title,
-    sync_blog,
-)
 from bookfinder.config import settings
 from bookfinder.hardcover import (
     HardcoverClient,
@@ -121,16 +113,6 @@ async def sync_forever(
         await asyncio.sleep(minutes * 60)
 
 
-async def blog_forever(store: QuoteStore, url: str) -> None:
-    """Quotes change rarely and the pages are large, so this runs twice a day."""
-    while True:
-        try:
-            await asyncio.to_thread(sync_blog, url, store)
-        except Exception:
-            logger.exception("blog sync failed")
-        await asyncio.sleep(settings.blog_sync_hours * 3600)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.index = SearchIndex(load_books(settings.data_path))
@@ -141,12 +123,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         else InMemorySuggestionStore()
     )
     app.state.suggest_limiter = RateLimiter(limit=5, window=3600)
-    app.state.quotes = (
-        PostgresQuoteStore(settings.database_url) if settings.database_url else InMemoryQuoteStore()
-    )
-    blog_task = None
-    if settings.blog_url:
-        blog_task = asyncio.create_task(blog_forever(app.state.quotes, settings.blog_url))
     app.state.hardcover = make_hardcover_client()
     auto = settings.hardcover_sync_minutes if app.state.hardcover else None
     app.state.sync_status = SyncStatus(enabled=app.state.hardcover is not None, auto_minutes=auto)
@@ -156,9 +132,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             sync_forever(app.state.hardcover, app.state.reading_log, app.state.sync_status, auto)
         )
     yield
-    for t in (task, blog_task):
-        if t:
-            t.cancel()
+    if task:
+        task.cancel()
 
 
 app = FastAPI(title="Book Finder", version="0.1.0", lifespan=lifespan)
@@ -267,14 +242,6 @@ class PublicBook(BaseModel):
     cover_url: str | None
     genres: list[str]
     description: str | None
-    quote: str | None = None
-
-
-class PublicQuote(BaseModel):
-    text: str
-    book_title: str
-    author: str
-    year: int
 
 
 class PublicSuggestion(BaseModel):
@@ -285,9 +252,9 @@ class PublicSuggestion(BaseModel):
 
 class ShelfResponse(BaseModel):
     owner: str
+    title: str
     books: list[PublicBook]
     genres: list[str]
-    quotes: list[PublicQuote]
     suggestions: list[PublicSuggestion]
 
 
@@ -297,6 +264,10 @@ def public_cover(book: FinishedBook) -> str | None:
     if book.isbn:
         return f"https://covers.openlibrary.org/b/isbn/{book.isbn}-L.jpg?default=false"
     return None
+
+
+def library_title(owner: str) -> str:
+    return "My library" if owner.strip().lower() in ("", "my") else f"{owner}'s library"
 
 
 def require_public_shelf() -> None:
@@ -311,17 +282,15 @@ def get_suggestions(request: Request) -> SuggestionStore:
 SuggestionsDep = Annotated[SuggestionStore, Depends(get_suggestions)]
 
 
-def build_shelf(log: ReadingLog, suggestions: SuggestionStore, quotes: QuoteStore) -> ShelfResponse:
+def build_shelf(log: ReadingLog, suggestions: SuggestionStore) -> ShelfResponse:
     books = log.recent(1000)
-    all_quotes = quotes.all()
-    # Match blog quotes to logged books by normalized title: dict lookup, O(books + quotes).
-    quote_for = {normalize_title(q.book_title): q.text for q in reversed(all_quotes)}
     counts: dict[str, int] = {}
     for b in books:
         for g in b.genres:
             counts[g] = counts.get(g, 0) + 1
     return ShelfResponse(
         owner=settings.owner_name,
+        title=library_title(settings.owner_name),
         books=[
             PublicBook(
                 title=b.title,
@@ -331,13 +300,8 @@ def build_shelf(log: ReadingLog, suggestions: SuggestionStore, quotes: QuoteStor
                 cover_url=public_cover(b),
                 genres=b.genres,
                 description=b.description,
-                quote=quote_for.get(normalize_title(b.title)),
             )
             for b in books
-        ],
-        quotes=[
-            PublicQuote(text=q.text, book_title=q.book_title, author=q.author, year=q.year)
-            for q in all_quotes
         ],
         genres=sorted(counts, key=lambda g: (-counts[g], g))[:12],
         suggestions=[
@@ -348,19 +312,8 @@ def build_shelf(log: ReadingLog, suggestions: SuggestionStore, quotes: QuoteStor
 
 
 @app.get("/api/shelf", response_model=ShelfResponse, dependencies=[Depends(require_public_shelf)])
-def shelf_data(log: LogDep, suggestions: SuggestionsDep, request: Request) -> ShelfResponse:
-    return build_shelf(log, suggestions, request.app.state.quotes)
-
-
-@app.post("/sync/blog", response_model=BlogSyncResult, dependencies=[Depends(require_api_key)])
-def sync_blog_now(request: Request) -> BlogSyncResult:
-    if not settings.blog_url:
-        raise HTTPException(status_code=503, detail="Set BOOKFINDER_BLOG_URL to import quotes")
-    try:
-        return sync_blog(settings.blog_url, request.app.state.quotes)
-    except Exception as exc:
-        logger.warning("blog sync failed: %s", exc)
-        raise HTTPException(status_code=502, detail=f"Blog import failed: {exc}") from exc
+def shelf_data(log: LogDep, suggestions: SuggestionsDep) -> ShelfResponse:
+    return build_shelf(log, suggestions)
 
 
 @app.get(
@@ -372,7 +325,7 @@ def sync_blog_now(request: Request) -> BlogSyncResult:
 def shelf_page(request: Request, log: LogDep) -> str:
     """Fill the share-preview tags server side: link previews don't run JavaScript."""
     books = log.recent(1000)
-    title = f"{settings.owner_name}'s library"
+    title = library_title(settings.owner_name)
     description = f"{len(books)} books read. Have a look, and suggest what to read next."
     image = next((c for c in (public_cover(b) for b in books) if c), "")
     html = SHELF_HTML.read_text()

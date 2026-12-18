@@ -94,62 +94,11 @@ def test_rate_limiter_window() -> None:
     assert rl.allow("a", now=11.5)  # first hit expired
 
 
-def test_blog_quotes_parse_and_attach(client: TestClient) -> None:
-    from pathlib import Path
+def test_library_title_reads_naturally(client: TestClient) -> None:
+    from bookfinder.main import library_title
 
-    from bookfinder.blog import parse_post
-
-    html = (Path(__file__).parent / "fixtures" / "reading_challenge.html").read_text()
-    quotes = parse_post(html, 2026, "https://example.com/post")
-    assert [(q.book_title, q.author) for q in quotes] == [
-        ("The Little Book of Rest", "Stephanie Thomas"),
-        ("Something to Hold Onto", "Kate Robson"),
-        ("Anxiety", "The School of Life"),
-        ("Love Yourself Like Your Life Depends on It", "Kamal Ravikant"),
-    ]
-    assert quotes[0].text == "Don’t wait for life to be easy, as it will always be complex."
-    assert quotes[1].text.count("\n") == 1  # two paragraphs, one quote
-    assert quotes[2].text == "Too much of our past is inside us & we don’t recognize it."
-    assert quotes[3].text.startswith("“Return")  # keeps marks around inner speech
-    # Trailing "Thanks for reading ... by the way." is not mistaken for a book.
-
-    store = client.app.state.quotes  # type: ignore[attr-defined]
-    store.replace_year(2026, quotes)
-    client.post(
-        "/finished",
-        json={"title": "Anxiety", "author": "The School of Life"},
-        headers={"X-API-Key": "secret"},
-    )
+    assert library_title("Ceren") == "Ceren's library"
+    assert library_title("My") == "My library"
     data = client.get("/api/shelf").json()
-    assert len(data["quotes"]) == 4
-    anxiety = next(b for b in data["books"] if b["title"] == "Anxiety")
-    assert anxiety["quote"].startswith("Too much of our past")
-
-
-def test_blog_sync_needs_url(client: TestClient) -> None:
-    assert client.post("/sync/blog", headers={"X-API-Key": "secret"}).status_code == 503
-
-
-def test_sync_blog_end_to_end() -> None:
-    from pathlib import Path
-
-    import httpx
-
-    from bookfinder.blog import InMemoryQuoteStore, sync_blog
-
-    post = (Path(__file__).parent / "fixtures" / "reading_challenge.html").read_text()
-    sitemap = (
-        "<urlset><url><loc>https://blog.test/post/my-reading-challenge-for-2026-5-25</loc></url>"
-        "<url><loc>https://blog.test/post/brunch-spots-2026</loc></url></urlset>"
-    )
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/blog-posts-sitemap.xml":
-            return httpx.Response(200, text=sitemap)
-        assert request.url.path == "/post/my-reading-challenge-for-2026-5-25"
-        return httpx.Response(200, text=post)
-
-    store = InMemoryQuoteStore()
-    result = sync_blog("https://blog.test", store, transport=httpx.MockTransport(handler))
-    assert (result.posts, result.quotes) == (1, 4)
-    assert {q.year for q in store.all()} == {2026}
+    assert data["title"] == library_title(data["owner"])
+    assert "quotes" not in data  # quotes were removed from the public page
