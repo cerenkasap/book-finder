@@ -3,6 +3,10 @@ services:
     build: .
     ports:
       - "8000:8000"
+    # Your secrets (Hardcover token, API key). Values under `environment` below win.
+    env_file:
+      - path: .env
+        required: false
     environment:
       BOOKFINDER_DATA_PATH: /app/data/sample_books.json
       BOOKFINDER_DATABASE_URL: postgresql://bookfinder:bookfinder@db:5432/bookfinder
