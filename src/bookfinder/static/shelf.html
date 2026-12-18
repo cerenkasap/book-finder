@@ -14,20 +14,22 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>">
 <style>
   :root {
-    --bg-1: #f7f3ec; --bg-2: #ece6dc; --ink: #221d19; --muted: #8a8076; --line: #d9d0c3;
-    --card: #fffcf7; --pill: #221d19; --pill-ink: #f7f3ec; --ledge: #cbbfae; --accent: #a4502f;
+    /* Colours from cerenkasap.ca: light grey page, deep purple ink, purple / sky blue / mint. */
+    --bg-1: #f7f7f8; --bg-2: #efeef3; --ink: #231a3b; --muted: #6f6a7d; --line: #d8d5e3;
+    --card: #ffffff; --pill: #231a3b; --pill-ink: #ffffff; --ledge: #d9d5ea; --accent: #3b2fbf;
+    --purple: #8c7cc9; --blue: #62bdec; --mint: #90eca8;
     color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg-1: #1b1816; --bg-2: #141210; --ink: #f0e9df; --muted: #a0968b; --line: #3a332d;
-      --card: #26211d; --pill: #f0e9df; --pill-ink: #1b1816; --ledge: #3d352e; --accent: #e28c63; }
+    :root { --bg-1: #1d1830; --bg-2: #141022; --ink: #f1eefb; --muted: #a9a3bf; --line: #39314f;
+      --card: #251f3b; --pill: #f1eefb; --pill-ink: #231a3b; --ledge: #3a3156; --accent: #a99cf0; }
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; background: var(--bg-2); }
   body { margin: 0; min-height: 100vh; color: var(--ink);
     background: radial-gradient(120% 900px at 50% 0%, var(--bg-1), var(--bg-2)) no-repeat;
-    font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+    font: 15px/1.55 "Avenir Next", Avenir, "Nunito Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .serif { font-family: inherit; }
   .caps { text-transform: uppercase; letter-spacing: .16em; font-size: .72rem; font-weight: 600; }
   [hidden] { display: none !important; }
   .wrap { max-width: 72rem; margin: 0 auto; padding: 0 1.25rem; }
@@ -38,20 +40,23 @@
     text-decoration: none; transition: transform .15s, opacity .15s; }
   .pill.caps { font-size: .72rem; }
   .pill:hover { transform: translateY(-1px); }
+  #open-suggest { background: var(--purple); border-color: var(--ink); color: var(--ink); }
+  #s-send { background: var(--mint); border-color: var(--ink); color: #231a3b; }
+  .topbar .pill.ghost { background: var(--blue); border-color: var(--ink); color: #231a3b; backdrop-filter: none; }
   .pill:disabled { opacity: .6; }
   .pill.ghost { background: color-mix(in srgb, var(--card) 80%, transparent); color: var(--ink); border-color: var(--line);
     backdrop-filter: blur(8px); }
 
   .hero { text-align: center; padding: 2.5rem 1.25rem 1.6rem; }
   .hero > .caps { color: var(--muted); }
-  .hero h1 { font-style: italic; font-weight: 400; font-size: clamp(2.3rem, 6.5vw, 4.2rem); line-height: 1.1;
+  .hero h1 { font-weight: 700; letter-spacing: -.02em; font-size: clamp(2.3rem, 6.5vw, 4.2rem); line-height: 1.1;
     margin: .7rem 0 1.6rem; min-height: 1.1em; }
   .caret { display: inline-block; width: 2px; height: .9em; margin-left: .08em; background: currentColor;
     vertical-align: -.08em; animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
 
   .search { display: block; max-width: 34rem; margin: 0 auto 1.4rem; position: relative; }
-  .search input { width: 100%; font: italic 1.15rem "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  .search input { width: 100%; font-family: inherit; font-size: 1.1rem; font-weight: 500;
     color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--line);
     padding: .55rem 2rem .55rem 2rem; text-align: center; -webkit-appearance: none; appearance: none; border-radius: 0; }
   .search input::-webkit-search-cancel-button { display: none; }
@@ -64,8 +69,8 @@
   .genres { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: center; margin: 0 auto; max-width: 56rem; }
   .chip { font: inherit; text-transform: inherit; letter-spacing: inherit; padding: .42rem .9rem; border-radius: 999px; cursor: pointer;
     background: transparent; color: var(--ink); border: 1px solid var(--line); transition: background .15s; }
-  .chip:hover { border-color: var(--ink); }
-  .chip[aria-pressed="true"] { background: var(--pill); color: var(--pill-ink); border-color: var(--pill); }
+  .chip:hover { border-color: var(--purple); }
+  .chip[aria-pressed="true"] { background: var(--purple); color: #fff; border-color: var(--purple); }
 
   /* The shelf: one long row of spines that scrolls sideways and fades at both ends. */
   .shelf { position: relative; }
@@ -93,13 +98,13 @@
   .spine:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .spine .t, .spine .a { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; }
-  .spine .t { font-size: .84rem; line-height: 1.1; min-height: 0; flex: 1 1 auto; }
+  .spine .t { font-size: .8rem; font-weight: 600; line-height: 1.1; min-height: 0; flex: 1 1 auto; }
   .spine .a { font-size: .56rem; letter-spacing: .12em; text-transform: uppercase; opacity: .75; max-height: 3.2rem; flex: 0 0 auto; }
   .spine .band { flex: 0 0 auto; width: 70%; height: 4px; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; opacity: .45; }
   .bookend { flex: 0 0 auto; align-self: flex-end; width: 2.6rem; height: 5.5rem; margin: 0 .6rem; border-radius: 3px 16px 0 0;
     background: var(--ledge); display: grid; place-items: center; color: var(--ink); }
   .bookend span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: .78rem; letter-spacing: .14em; font-weight: 600; }
-  .empty { text-align: center; color: var(--muted); padding: 2rem 0 0; font-style: italic; }
+  .empty { text-align: center; color: var(--muted); padding: 2rem 0 0; }
   .hint { text-align: center; color: var(--muted); font-size: .8rem; margin: .8rem 0 0; }
 
   /* Hover card */
@@ -107,16 +112,16 @@
     background: var(--card); color: var(--ink); box-shadow: 0 18px 50px #0003, 0 0 0 1px var(--line);
     opacity: 0; transform: translateY(6px); transition: opacity .15s, transform .15s; left: 0; top: 0; }
   .tip.on { opacity: 1; transform: none; }
-  .tip .tt { font-size: 1.15rem; line-height: 1.2; }
+  .tip .tt { font-size: 1.1rem; font-weight: 700; line-height: 1.2; }
   .tip .ta { color: var(--muted); margin-top: .3rem; }
   .tip .tm { color: var(--muted); font-size: .82rem; margin-top: .55rem; }
   .tip .tg { display: inline-block; margin-top: .5rem; padding: .15rem .55rem; border-radius: 999px; border: 1px solid var(--line);
     font-size: .62rem; }
 
   .next { text-align: center; padding: 4.5rem 1.25rem 0; }
-  .next h2 { font-style: italic; font-weight: 400; font-size: clamp(1.9rem, 4.5vw, 2.8rem); margin: 0 0 .5rem; }
+  .next h2 { font-weight: 700; letter-spacing: -.01em; font-size: clamp(1.9rem, 4.5vw, 2.8rem); margin: 0 0 .5rem; }
   .next .caps { color: var(--muted); display: block; margin-bottom: 1.1rem; }
-  .next .pill.caps { display: inline-flex; color: var(--pill-ink); margin: 0; }
+  .next .pill.caps { display: inline-flex; margin: 0; }
   #rec-shelf .row { min-height: 18rem; }
 
   footer.site { text-align: center; color: var(--muted); font-size: .85rem; padding: 3.5rem 1rem 4rem; }
@@ -129,7 +134,7 @@
   .dlg { padding: 1.6rem; margin: 0; }
   .dlg-top { display: flex; gap: 1.2rem; align-items: flex-start; }
   .dlg-top img { width: 6.5rem; aspect-ratio: 2/3; object-fit: cover; border-radius: 3px; box-shadow: 0 6px 18px #0003; flex-shrink: 0; }
-  .dlg h2 { margin: 0 0 .25rem; font-size: 1.5rem; font-weight: 400; font-style: italic; line-height: 1.2; }
+  .dlg h2 { margin: 0 0 .25rem; font-size: 1.45rem; font-weight: 700; line-height: 1.2; }
   .dlg .a { color: var(--muted); }
   .dlg .m { color: var(--muted); font-size: .85rem; margin-top: .6rem; }
   .tags { display: flex; gap: .35rem; flex-wrap: wrap; margin-top: .6rem; }
@@ -249,9 +254,9 @@ let query = "";
 // Stable pseudo-random numbers per title (FNV-1a), so a book always gets the same spine.
 function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
 // Bookcloth tones: [background, text].
-const CLOTH = [["#7b3b2f","#f6ead8"],["#2f4a5c","#efe6d6"],["#4b5d3a","#f1ead9"],["#c9a96a","#2a2018"],["#e6dccb","#3a2e25"],
-  ["#5a3e5d","#f3e8dc"],["#1f2a36","#e9d9b5"],["#a8603c","#fbefe0"],["#8c8a6e","#1f1c16"],["#33413b","#e8dcc2"],
-  ["#b8463b","#fff3e6"],["#d8c3a0","#3b2f26"],["#3c3a5c","#efe4d2"],["#6e5a43","#f4ead8"],["#2d5c57","#f3ead8"]];
+const CLOTH = [["#8c7cc9","#ffffff"],["#62bdec","#231a3b"],["#90eca8","#231a3b"],["#231a3b","#f1eefb"],["#b9aee6","#231a3b"],
+  ["#3b2fbf","#ffffff"],["#a6dcf6","#231a3b"],["#5ec97f","#14301f"],["#6a5aa8","#ffffff"],["#e9e6f4","#231a3b"],
+  ["#2f8fc4","#ffffff"],["#c8f5d3","#231a3b"],["#4a3d7a","#f1eefb"],["#d0cbe2","#231a3b"],["#7fd0b0","#231a3b"]];
 function spineStyle(title, i) {
   const h = hash(title);
   const [bg, fg] = CLOTH[h % CLOTH.length];
