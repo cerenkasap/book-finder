@@ -109,14 +109,13 @@ def test_pick_store_replaces_the_list(log: PostgresReadingLog) -> None:
         steps=[Step(tool="search_catalog", asked="sand", found="1 found: Dune")],
     )
     store.replace(
-        [Pick(title="Dune", author="Frank Herbert", reason="sand", suggested_by="Deniz"),
+        [Pick(title="Dune", author="Frank Herbert", reason="sand"),
          Pick(title="Circe", author="Madeline Miller", reason="myth")],
         run,
     )  # fmt: skip
     saved = store.latest()
     assert saved is not None
     assert [p.title for p in saved.picks] == ["Dune", "Circe"]
-    assert saved.picks[0].suggested_by == "Deniz"
     assert saved.run is not None and saved.run.steps == run.steps
     assert saved.run.dropped_already_read == ["Piranesi"]
 

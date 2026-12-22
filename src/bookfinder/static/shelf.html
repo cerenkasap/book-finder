@@ -414,7 +414,7 @@ function render() {
   $("pick-shelf").hidden = picks.length === 0;
   $("pick-row").replaceChildren(...picks.map((p, i) => spine({
     title: p.title, author: p.author,
-    meta: p.reason + (p.suggested_by ? ` (suggested by ${p.suggested_by})` : ""),
+    meta: p.reason,
   }, i)));
   showTrace(data.pick_run);
 }
@@ -425,6 +425,7 @@ const STEP_LABELS = {
   reading_history: "Read my history",
   search_my_books: "Checked whether I've read",
   visitor_recommendations: "Read friends' suggestions",
+  friends_suggestions: "Checked friends' suggestions, to avoid repeating them",
   search_catalog: "Searched the catalog for",
 };
 function showTrace(run) {
@@ -448,9 +449,12 @@ function showTrace(run) {
     li.append(el("span", "what", (STEP_LABELS[s.tool] || s.tool) + asked), el("span", "found", ` → ${s.found}`));
     return li;
   }));
-  const dropped = run.dropped_already_read || [];
-  $("trace-dropped").hidden = dropped.length === 0;
-  $("trace-dropped").textContent = `Removed by the code check because I'd already read them: ${dropped.join(", ")}`;
+  const dropped = run.dropped_already_read || [], friends = run.dropped_friend_picks || [];
+  $("trace-dropped").hidden = dropped.length + friends.length === 0;
+  $("trace-dropped").textContent = [
+    dropped.length && `Removed by the code check because I'd already read them: ${dropped.join(", ")}.`,
+    friends.length && `Removed because a friend already recommended them: ${friends.join(", ")}.`,
+  ].filter(Boolean).join(" ");
 }
 
 function open(b, meta) {

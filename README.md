@@ -122,7 +122,8 @@ library tools as the MCP server, plus a Hardcover catalog search:
 
 1. `reading_stats` and `reading_history` to see what you read, rate highly and note.
 2. It forms 2–3 taste hypotheses, then `search_catalog` for candidates.
-3. `search_my_books` and `visitor_recommendations` to skip what you've read and weigh friends' picks.
+3. `search_my_books` and `friends_suggestions` to skip what you've read and what friends
+   already recommended (those have their own shelf; the code removes any that slip through).
 4. It returns typed JSON (`Picks`); code then drops anything already in your log, so a
    repeat can never reach the shelf even if the model slips.
 
@@ -131,7 +132,7 @@ what it searched and found, the books the code check removed, and the model, tok
 seconds and cost (set `BOOKFINDER_RECOMMENDER_PRICE_IN`/`_OUT` to show cost). It lists
 counts and titles only, never your private notes.
 
-The prompt lives in `prompts/recommender_v1.txt`. To turn it on, set `ANTHROPIC_API_KEY` in
+The prompt lives in `prompts/recommender_v2.txt` (v1 kept for comparison). To turn it on, set `ANTHROPIC_API_KEY` in
 `.env` (on your own computer you can use `ant auth login` instead, ant CLI:
 https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart). The model is one
 setting, `BOOKFINDER_RECOMMENDER_MODEL`; the backtest below compares models on your own
