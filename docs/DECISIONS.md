@@ -82,3 +82,8 @@ Write one short entry per decision: what, why, what breaks at scale.
   blurb, genres, ISBN and cover colour. It only accepts the same title and author: no
   blurb beats the wrong book's blurb. Misses are marked checked so they aren't searched
   again; failed searches are retried on the next sync.
+
+- **The same book from two friends is one spine.** Suggestions are kept as separate rows
+  (each friend's note stays in the review list), and the public shelf merges approved ones
+  by normalized title, so "Piranesi" and "piranesi: a novel" become one spine credited to
+  "Ada and Ben". Merging at display time means nothing is lost and no migration is needed.

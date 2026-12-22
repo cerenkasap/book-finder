@@ -36,7 +36,7 @@ from bookfinder.hardcover import (
     ping_heartbeat,
     sync,
 )
-from bookfinder.library import LoggedBook
+from bookfinder.library import LoggedBook, normalize_title
 from bookfinder.notify import push
 from bookfinder.picks import InMemoryPickStore, PickStore, PostgresPickStore, SavedPicks
 from bookfinder.reading_log import (
@@ -429,6 +429,38 @@ def get_suggestions(request: Request) -> SuggestionStore:
 SuggestionsDep = Annotated[SuggestionStore, Depends(get_suggestions)]
 
 
+def names_list(names: list[str]) -> str:
+    """['Ana', 'Ben', 'Cem'] -> 'Ana, Ben and Cem'."""
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def merge_suggestions(rows: list[Suggestion]) -> list[PublicSuggestion]:
+    """One spine per book, even when several friends suggest it.
+
+    Rows are grouped by normalized title (dict lookup, O(n)), newest first. The merged
+    spine credits everyone who suggested it and uses the first row that has details.
+    """
+    groups: dict[str, list[Suggestion]] = {}
+    for r in rows:
+        groups.setdefault(normalize_title(r.title), []).append(r)
+    merged = []
+    for group in groups.values():
+        names = list(dict.fromkeys(r.suggested_by for r in group if r.suggested_by))
+        best = next((r for r in group if r.description), group[0])
+        merged.append(
+            PublicSuggestion(
+                title=best.title,
+                author=best.author or next((r.author for r in group if r.author), None),
+                suggested_by=names_list(names) if names else None,
+                description=best.description,
+                genres=best.genres,
+                cover_url=open_library_cover(best.isbn),
+                spine_color=best.spine_color or None,
+            )
+        )
+    return merged
+
+
 def build_shelf(
     log: ReadingLog, suggestions: SuggestionStore, picks: PickStore | None = None
 ) -> ShelfResponse:
@@ -455,18 +487,7 @@ def build_shelf(
             for b in books
         ],
         genres=sorted(counts, key=lambda g: (-counts[g], g))[:12],
-        suggestions=[
-            PublicSuggestion(
-                title=s.title,
-                author=s.author,
-                suggested_by=s.suggested_by,
-                description=s.description,
-                genres=s.genres,
-                cover_url=open_library_cover(s.isbn),
-                spine_color=s.spine_color or None,
-            )
-            for s in suggestions.by_status("approved", limit=50)
-        ],
+        suggestions=merge_suggestions(suggestions.by_status("approved", limit=50)),
         picks=saved.picks if saved else [],
         pick_run=pick_run(saved) if saved else None,
     )

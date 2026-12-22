@@ -69,6 +69,25 @@ def test_suggestion_flow(client: TestClient) -> None:
     assert client.post(f"/suggestions/{pending['id']}/delete", headers=key).status_code == 404
 
 
+def test_same_book_from_two_friends_is_one_spine(client: TestClient) -> None:
+    key = {"X-API-Key": "secret"}
+    for body in [
+        {"title": "Piranesi", "author": "Susanna Clarke", "suggested_by": "Ada"},
+        {"title": "piranesi: a novel", "suggested_by": "Ben"},
+        {"title": "Piranesi", "suggested_by": "Ada"},  # same friend twice counts once
+        {"title": "Circe", "suggested_by": "Cem"},
+    ]:
+        client.post("/api/suggestions", json=body)
+    for s in client.get("/suggestions", headers=key).json():
+        client.post(f"/suggestions/{s['id']}/approve", headers=key)
+    shelf = client.get("/api/shelf").json()["suggestions"]
+    by_title = {s["title"].lower(): s for s in shelf}
+    assert len(shelf) == 2
+    assert by_title["circe"]["suggested_by"] == "Cem"
+    assert by_title["piranesi"]["suggested_by"] == "Ada and Ben"
+    assert by_title["piranesi"]["author"] == "Susanna Clarke"
+
+
 def test_honeypot_is_silently_dropped(client: TestClient) -> None:
     res = client.post("/api/suggestions", json={"title": "Spam", "website": "http://x"})
     assert res.status_code == 201
