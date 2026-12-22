@@ -29,7 +29,7 @@ class FakeCatalog:
 
 def message(content: list[dict[str, Any]], stop: str) -> dict[str, Any]:
     return {
-        "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
+        "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-sonnet-5-6",
         "content": content, "stop_reason": stop, "stop_sequence": None,
         "usage": {"input_tokens": 1000, "output_tokens": 200},
     }  # fmt: skip
@@ -82,14 +82,14 @@ def test_agent_runs_tools_and_drops_books_already_read() -> None:
     assert result.dropped_already_read == ["Piranesi (Special Edition)"]
     assert result.tool_calls == 2 and catalog.queries == ["quiet novels about memory"]
     assert (result.input_tokens, result.output_tokens) == (2000, 400)
-    assert result.model == "claude-opus-5-6"
+    assert result.model == "claude-sonnet-5-6"
     assert [(s.tool, s.asked, s.found) for s in result.steps] == [
         ("reading_stats", "overall stats", "2 books; top genres: Fantasy, Literary Fiction"),
         ("search_catalog", "quiet novels about memory", "1 found: Klara and the Sun"),
     ]
 
     first, second = requests
-    assert first["body"]["model"] == "claude-opus-5-6"
+    assert first["body"]["model"] == "claude-sonnet-5-6"
     assert first["body"]["fallbacks"] == "default"
     assert "server-side-fallback-2026-07-01" in first["beta"]
     assert {t["name"] for t in first["body"]["tools"]} == {
@@ -156,7 +156,7 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
         shelf = client.get("/api/shelf").json()
         picks = shelf["picks"]
         run = shelf["pick_run"]
-        assert run["model"] == "claude-opus-5-6" and run["tool_calls"] == len(run["steps"])
+        assert run["model"] == "claude-sonnet-5-6" and run["tool_calls"] == len(run["steps"])
         assert run["cost_usd"] == 0.016  # (2000 * $4 + 400 * $20) per million tokens
         assert run["dropped_already_read"] == ["Piranesi (Special Edition)"]
         assert [p["title"] for p in picks] == ["Klara and the Sun", "Jonathan Strange & Mr Norrell"]
