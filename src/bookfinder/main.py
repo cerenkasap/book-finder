@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
 from bookfinder.config import settings
@@ -186,7 +186,13 @@ def require_api_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
 LogDep = Annotated[ReadingLog, Depends(get_reading_log)]
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/", include_in_schema=False)
+def home() -> RedirectResponse:
+    """Visitors land on the public shelf; your private page lives at /me."""
+    return RedirectResponse("/shelf" if settings.public_shelf else "/me")
+
+
+@app.get("/me", response_class=HTMLResponse, include_in_schema=False)
 def finished_form() -> str:
     return FORM_HTML.read_text()
 

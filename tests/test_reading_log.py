@@ -18,9 +18,19 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
 
 
 def test_form_page(client: TestClient) -> None:
-    res = client.get("/")
+    res = client.get("/me")
     assert res.status_code == 200
     assert "My Reading Log" in res.text
+
+
+def test_home_sends_visitors_to_the_shelf(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "public_shelf", True)
+    res = client.get("/", follow_redirects=False)
+    assert res.status_code == 307 and res.headers["location"] == "/shelf"
+    monkeypatch.setattr(settings, "public_shelf", False)
+    assert client.get("/", follow_redirects=False).headers["location"] == "/me"
 
 
 def test_add_and_list(client: TestClient) -> None:
@@ -54,7 +64,7 @@ def test_api_key_required_when_set(client: TestClient, monkeypatch: pytest.Monke
     assert client.get("/finished").status_code == 401
     assert client.get("/finished", headers={"X-API-Key": "secret"}).status_code == 200
     assert client.get("/sync/status").status_code == 401
-    assert client.get("/").status_code == 200  # the page itself shows the unlock screen
+    assert client.get("/me").status_code == 200  # the page itself shows the unlock screen
 
 
 def test_sync_needs_token(client: TestClient) -> None:

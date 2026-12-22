@@ -31,6 +31,9 @@ docker compose up --build
 
 ## Reading log
 
+Your private page is at **/me** (it asks for the app password, `BOOKFINDER_API_KEY`).
+The main address sends visitors straight to the public shelf, so they never see a password.
+
 Log books you finish; step 2 turns this history into recommendations.
 
 - Open `http://localhost:8000/` for a small form (works on a phone), or call the API:
