@@ -489,7 +489,7 @@ def suggest_book(s: SuggestionIn, request: Request, suggestions: SuggestionsDep)
     push(
         "New book suggestion",
         f"{who} suggests: {book}" + (f'\n"{row.message}"' if row.message else ""),
-        click=f"https://{host}/" if "." in host else None,
+        click=f"https://{host}/me" if "." in host else None,  # where you approve it
     )
     return {"status": "received"}
 

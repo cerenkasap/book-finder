@@ -150,3 +150,18 @@ def test_spine_colors_fill_from_covers(client: TestClient) -> None:
     books = {b["title"]: b for b in client.get("/api/shelf").json()["books"]}
     assert books["Dune"]["spine_color"] == "#c87828"
     assert books["Lost"]["spine_color"] is None
+
+
+def test_suggestion_push_opens_the_private_page(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import bookfinder.main as main
+
+    sent: list[dict[str, object]] = []
+    monkeypatch.setattr(main, "push", lambda title, message, **kw: sent.append(kw))
+    client.post(
+        "/api/suggestions",
+        json={"title": "Piranesi", "suggested_by": "Ada"},
+        headers={"host": "books.example.com", "x-forwarded-for": "203.0.113.9"},
+    )
+    assert sent == [{"click": "https://books.example.com/me"}]  # / now goes to the shelf
