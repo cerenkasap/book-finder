@@ -1,0 +1,151 @@
+"""The agent loop against a scripted fake API: no network, no key, no cost."""
+
+import json
+from typing import Any
+
+import anthropic
+import httpx2
+
+from bookfinder.hardcover import CatalogBook, HardcoverClient
+from bookfinder.library import LoggedBook, normalize_title
+from bookfinder.recommender import Pick, keep_unread, recommend
+
+BOOKS = [
+    LoggedBook(title="Piranesi", author="Susanna Clarke", finished_on="2026-03-01", rating=5,
+               genres=["Fantasy"]),
+    LoggedBook(title="The Remains of the Day", author="Kazuo Ishiguro", finished_on="2025-07-12",
+               rating=5, genres=["Literary Fiction"]),
+]  # fmt: skip
+
+
+class FakeCatalog:
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    def search_books(self, query: str, limit: int = 10) -> list[CatalogBook]:
+        self.queries.append(query)
+        return [CatalogBook(title="Klara and the Sun", author="Kazuo Ishiguro", year=2021)]
+
+
+def message(content: list[dict[str, Any]], stop: str) -> dict[str, Any]:
+    return {
+        "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
+        "content": content, "stop_reason": stop, "stop_sequence": None,
+        "usage": {"input_tokens": 1000, "output_tokens": 200},
+    }  # fmt: skip
+
+
+FINAL = {
+    "picks": [
+        {"title": "Klara and the Sun", "author": "Kazuo Ishiguro",
+         "reason": "Same quiet ache as The Remains of the Day."},
+        {"title": "Piranesi (Special Edition)", "author": "Susanna Clarke", "reason": "Loved it."},
+        {"title": "Jonathan Strange & Mr Norrell", "author": "Susanna Clarke",
+         "reason": "More of Clarke's strange magic.", "suggested_by": "Deniz"},
+    ]
+}  # fmt: skip
+
+
+def fake_client(requests: list[dict[str, Any]]) -> anthropic.Anthropic:
+    turns = [
+        message(
+            [
+                {"type": "tool_use", "id": "t1", "name": "reading_stats", "input": {}},
+                {"type": "tool_use", "id": "t2", "name": "search_catalog",
+                 "input": {"query": "quiet novels about memory"}},
+            ],
+            "tool_use",
+        ),
+        message([{"type": "text", "text": json.dumps(FINAL)}], "end_turn"),
+    ]  # fmt: skip
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+        requests.append({"body": body, "beta": request.headers.get("anthropic-beta", "")})
+        return httpx2.Response(200, json=turns[len(requests) - 1])
+
+    http = anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler))
+    return anthropic.Anthropic(api_key="test", http_client=http, max_retries=0)
+
+
+def test_agent_runs_tools_and_drops_books_already_read() -> None:
+    requests: list[dict[str, Any]] = []
+    catalog = FakeCatalog()
+    visitors = [{"title": "Jonathan Strange & Mr Norrell", "suggested_by": "Deniz"}]
+    result = recommend(fake_client(requests), BOOKS, visitors, catalog, n=5)
+
+    assert [p.title for p in result.picks] == [
+        "Klara and the Sun",
+        "Jonathan Strange & Mr Norrell",
+    ]
+    assert result.picks[1].suggested_by == "Deniz"
+    assert result.dropped_already_read == ["Piranesi (Special Edition)"]
+    assert result.tool_calls == 2 and catalog.queries == ["quiet novels about memory"]
+    assert (result.input_tokens, result.output_tokens) == (2000, 400)
+
+    first, second = requests
+    assert first["body"]["model"] == "claude-opus-5-6"
+    assert first["body"]["fallbacks"] == "default"
+    assert "server-side-fallback-2026-07-01" in first["beta"]
+    assert {t["name"] for t in first["body"]["tools"]} == {
+        "reading_stats", "reading_history", "search_my_books",
+        "visitor_recommendations", "search_catalog",
+    }  # fmt: skip
+    results = [b for b in second["body"]["messages"][-1]["content"] if b["type"] == "tool_result"]
+    stats = json.loads(results[0]["content"][0]["text"] if isinstance(results[0]["content"], list)
+                       else results[0]["content"])  # fmt: skip
+    assert stats["total"] == 2
+
+
+def test_keep_unread_dedupes_and_caps() -> None:
+    picks = [Pick(title=t, author="A", reason="r") for t in ["A", "a!", "B", "Piranesi", "C"]]
+    kept, dropped = keep_unread(picks, BOOKS, n=2)
+    assert [p.title for p in kept] == ["A", "B"] and dropped == ["Piranesi"]
+
+
+def test_normalize_title() -> None:
+    assert normalize_title("The Overstory: A Novel") == normalize_title("overstory")
+    assert normalize_title("Klara and the Sun (Hardcover)") == "klara and the sun"
+
+
+def test_catalog_search_parses_hits() -> None:
+    import httpx
+
+    def hc(request: httpx.Request) -> httpx.Response:
+        doc = {"title": "Dune", "author_names": ["Frank Herbert"], "release_year": 1965,
+               "genres": ["Science fiction"], "users_read_count": 9000}  # fmt: skip
+        hits = {"hits": [{"document": doc}, {"document": {"title": "No author"}}]}
+        return httpx.Response(200, json={"data": {"search": {"results": hits}}})
+
+    client = HardcoverClient(token="t", transport=httpx.MockTransport(hc))
+    [book] = client.search_books("dune")
+    assert (book.title, book.author, book.year, book.readers) == (
+        "Dune",
+        "Frank Herbert",
+        1965,
+        9000,
+    )
+
+
+def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
+    from fastapi.testclient import TestClient
+
+    from bookfinder.config import settings
+    from bookfinder.main import app
+
+    monkeypatch.setattr(settings, "database_url", None)
+    monkeypatch.setattr(settings, "api_key", "secret")
+    monkeypatch.setattr(settings, "ntfy_topic", None)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    key = {"X-API-Key": "secret"}
+    with TestClient(app) as client:
+        assert client.post("/recommend", headers=key).status_code == 503  # no Claude key
+        for b in BOOKS:
+            client.post("/finished", json=b.model_dump(), headers=key)
+        app.state.anthropic = fake_client([])
+        assert client.post("/recommend").status_code == 401  # needs the key
+        res = client.post("/recommend", headers=key)
+        assert res.status_code == 200, res.text
+        picks = client.get("/api/shelf").json()["picks"]
+        assert [p["title"] for p in picks] == ["Klara and the Sun", "Jonathan Strange & Mr Norrell"]
+        assert picks[0]["reason"].startswith("Same quiet ache")

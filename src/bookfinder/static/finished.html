@@ -137,6 +137,7 @@
         <div class="menu-list" id="menu" hidden>
           <button type="button" id="open-shelf">View my public shelf ↗</button>
           <button type="button" id="open-suggestions">Book suggestions from visitors</button>
+          <button type="button" id="recommend-now">Get new picks from Claude</button>
           <button type="button" id="full-sync">Re-sync everything from Hardcover</button>
           <button type="button" id="lock-btn">Lock (forget password on this device)</button>
         </div>
@@ -453,6 +454,15 @@ $("open-suggestions").onclick = async () => {
 $("sugg-close").onclick = () => $("sugg-dlg").close();
 $("sync-btn").onclick = () => doSync(false);
 $("full-sync").onclick = () => { $("menu").hidden = true; doSync(true); };
+$("recommend-now").onclick = async () => {
+  $("menu").hidden = true;
+  toast("Claude is reading your shelf… this takes a minute or two");
+  try {
+    const res = await api("/recommend", { method: "POST" });
+    const body = await res.json();
+    toast(res.ok ? `New picks: ${body.picks.map((p) => p.title).join(", ")}` : `Couldn't get picks: ${body.detail}`);
+  } catch (_) { /* locked */ }
+};
 $("menu-btn").onclick = (e) => {
   e.stopPropagation();
   const m = $("menu"); m.hidden = !m.hidden;

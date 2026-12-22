@@ -67,6 +67,39 @@ query FinishedBooks($userId: Int!, $since: timestamptz!, $limit: Int!, $offset: 
 
 EPOCH = "1970-01-01T00:00:00Z"
 
+# Catalog search (needs the read:catalog:data scope). Hardcover returns a search-engine
+# blob in `results`; we read results.hits[].document defensively.
+SEARCH_QUERY = """
+query Search($q: String!, $perPage: Int!) {
+  search(query: $q, query_type: "Book", per_page: $perPage, page: 1) { results }
+}
+"""
+
+
+class CatalogBook(BaseModel):
+    title: str
+    author: str
+    year: int | None = None
+    genres: list[str] = []
+    readers: int | None = None  # how many Hardcover users read it: a popularity signal
+    description: str | None = None
+
+
+def _catalog_book(doc: dict[str, Any]) -> CatalogBook | None:
+    title = doc.get("title")
+    authors = doc.get("author_names") or []
+    if not title or not authors:
+        return None
+    desc = doc.get("description")
+    return CatalogBook(
+        title=title,
+        author=", ".join(authors[:2]),
+        year=doc.get("release_year"),
+        genres=[g for g in (doc.get("genres") or []) if isinstance(g, str)][:4],
+        readers=doc.get("users_read_count"),
+        description=desc[:300] if isinstance(desc, str) else None,
+    )
+
 
 class HardcoverError(RuntimeError):
     pass
@@ -113,6 +146,13 @@ class HardcoverClient:
         # Hasura exposes `me` as a list with one row.
         row = me[0] if isinstance(me, list) else me
         return int(row["id"])
+
+    def search_books(self, query: str, limit: int = 10) -> list[CatalogBook]:
+        data = self.query(SEARCH_QUERY, {"q": query, "perPage": max(1, min(limit, 25))})
+        results = data["search"]["results"] or {}
+        hits = results.get("hits", []) if isinstance(results, dict) else []
+        books = (_catalog_book(h.get("document") or {}) for h in hits)
+        return [b for b in books if b is not None]
 
     def finished_since(self, user_id: int, since: str) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []

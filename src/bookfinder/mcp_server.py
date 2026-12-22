@@ -10,7 +10,6 @@ secrets beyond the key live here.
 from __future__ import annotations
 
 import os
-from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -20,30 +19,13 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel
 
+from bookfinder.library import LoggedBook, Stats, compute_stats, filter_books, match_books
+
 PROMPTS = Path(__file__).resolve().parents[2] / "prompts"
 INSTRUCTIONS = (PROMPTS / "mcp_instructions_v1.txt").read_text()
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
-
-
-class LoggedBook(BaseModel):
-    """What the tools return about a finished book."""
-
-    title: str
-    author: str
-    finished_on: str
-    rating: int | None
-    genres: list[str]
-    notes: str | None = None
-
-
-class Stats(BaseModel):
-    total: int
-    per_year: dict[str, int]
-    top_genres: list[tuple[str, int]]
-    top_authors: list[tuple[str, int]]
-    average_rating: float | None
 
 
 class Recommendation(BaseModel):
@@ -90,32 +72,6 @@ class BookFinderAPI:
         return res.json()["status"]
 
 
-def compute_stats(books: list[LoggedBook]) -> Stats:
-    """One pass with Counters: O(n) over the log."""
-    years = Counter(b.finished_on[:4] for b in books)
-    genres = Counter(g for b in books for g in b.genres)
-    authors = Counter(b.author for b in books)
-    ratings = [b.rating for b in books if b.rating]
-    return Stats(
-        total=len(books),
-        per_year=dict(sorted(years.items(), reverse=True)),
-        top_genres=genres.most_common(8),
-        top_authors=authors.most_common(8),
-        average_rating=round(sum(ratings) / len(ratings), 2) if ratings else None,
-    )
-
-
-def match_books(books: list[LoggedBook], query: str) -> list[LoggedBook]:
-    """Books whose title, author, genre or notes mention every word of the query."""
-    words = query.lower().split()
-    hits = []
-    for b in books:
-        text = " ".join([b.title, b.author, *b.genres, b.notes or ""]).lower()
-        if all(w in text for w in words):
-            hits.append(b)
-    return hits
-
-
 def build_server(api: BookFinderAPI) -> MCPServer:
     server = MCPServer(name="book-finder", instructions=INSTRUCTIONS)
 
@@ -124,12 +80,7 @@ def build_server(api: BookFinderAPI) -> MCPServer:
         year: int | None = None, genre: str | None = None, limit: int = 50
     ) -> list[LoggedBook]:
         """Books the owner has finished, newest first. Filter by year and/or genre."""
-        books = api.finished()
-        if year:
-            books = [b for b in books if b.finished_on.startswith(str(year))]
-        if genre:
-            books = [b for b in books if genre.lower() in (g.lower() for g in b.genres)]
-        return books[: max(1, min(limit, 1000))]
+        return filter_books(api.finished(), year, genre)[: max(1, min(limit, 1000))]
 
     @server.tool(annotations=READ_ONLY)
     def reading_stats() -> Stats:

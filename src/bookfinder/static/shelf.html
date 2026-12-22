@@ -122,7 +122,8 @@
   .next h2 { font-weight: 700; letter-spacing: -.01em; font-size: clamp(1.9rem, 4.5vw, 2.8rem); margin: 0 0 .5rem; }
   .next .caps { color: var(--muted); display: block; margin-bottom: 1.1rem; }
   .next .pill.caps { display: inline-flex; margin: 0; }
-  #rec-shelf .row { min-height: 18rem; }
+  #rec-shelf .row, #pick-shelf .row { min-height: 18rem; }
+  .shelf-label { text-align: center; color: var(--muted); margin: 2.4rem 0 -1.6rem; }
 
   footer.site { text-align: center; color: var(--muted); font-size: .85rem; padding: 3.5rem 1rem 4rem; }
   footer.site a { color: inherit; }
@@ -189,7 +190,13 @@
     <span class="caps" id="rec-count"></span>
     <button class="pill caps" type="button" id="open-suggest">Add a recommendation</button>
   </section>
-  <section class="shelf" id="rec-shelf" aria-label="Recommended to me" hidden>
+  <section class="shelf" id="pick-shelf" aria-labelledby="pick-label" hidden>
+    <div class="shelf-label caps" id="pick-label">Picked for me by Claude, from my reading history</div>
+    <div class="row" id="pick-row"></div>
+    <div class="ledge"></div>
+  </section>
+  <section class="shelf" id="rec-shelf" aria-labelledby="rec-label" hidden>
+    <div class="shelf-label caps" id="rec-label">Recommended by friends</div>
     <div class="row" id="rec-row"></div>
     <div class="ledge"></div>
   </section>
@@ -378,6 +385,14 @@ function render() {
     title: s.title, author: s.author,
     meta: s.suggested_by ? `Recommended by ${s.suggested_by}` : "Recommended by a friend",
   }, i)));
+
+  // The recommender agent's picks: the hover card shows why each was chosen.
+  const picks = data.picks || [];
+  $("pick-shelf").hidden = picks.length === 0;
+  $("pick-row").replaceChildren(...picks.map((p, i) => spine({
+    title: p.title, author: p.author,
+    meta: p.reason + (p.suggested_by ? ` (suggested by ${p.suggested_by})` : ""),
+  }, i)));
 }
 
 function open(b) {
@@ -399,7 +414,7 @@ for (const d of document.querySelectorAll("dialog")) {
 }
 
 // ---- Drag to scroll with a mouse; touch and trackpads scroll natively.
-for (const row of [$("row"), $("rec-row")]) {
+for (const row of [$("row"), $("rec-row"), $("pick-row")]) {
   let startX = 0, startLeft = 0, moved = false;
   row.addEventListener("pointerdown", (e) => {
     if (e.pointerType !== "mouse" || e.button !== 0) return;
