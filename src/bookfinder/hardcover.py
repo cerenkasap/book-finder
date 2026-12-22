@@ -83,6 +83,8 @@ class CatalogBook(BaseModel):
     genres: list[str] = []
     readers: int | None = None  # how many Hardcover users read it: a popularity signal
     description: str | None = None
+    isbn: str | None = None
+    cover_url: str | None = None  # Hardcover's image: used server-side for the spine colour only
 
 
 def _catalog_book(doc: dict[str, Any]) -> CatalogBook | None:
@@ -91,13 +93,18 @@ def _catalog_book(doc: dict[str, Any]) -> CatalogBook | None:
     if not title or not authors:
         return None
     desc = doc.get("description")
+    isbns = [i for i in (doc.get("isbns") or []) if isinstance(i, str) and len(i) <= 20]
+    image = doc.get("image")
+    image_url = image.get("url") if isinstance(image, dict) else None
     return CatalogBook(
         title=title,
         author=", ".join(authors[:2]),
         year=doc.get("release_year"),
         genres=[g for g in (doc.get("genres") or []) if isinstance(g, str)][:4],
         readers=doc.get("users_read_count"),
-        description=desc[:300] if isinstance(desc, str) else None,
+        description=desc[:2000] if isinstance(desc, str) else None,
+        isbn=isbns[0] if isbns else None,
+        cover_url=image_url if isinstance(image_url, str) else None,
     )
 
 

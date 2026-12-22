@@ -46,6 +46,12 @@ CREATE TABLE IF NOT EXISTS suggestions (
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS suggestions_status ON suggestions (status, created_at DESC);
+-- Details looked up in the Hardcover catalog, so friends' picks get a blurb and a real colour.
+ALTER TABLE suggestions ADD COLUMN IF NOT EXISTS description TEXT;
+ALTER TABLE suggestions ADD COLUMN IF NOT EXISTS genres TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE suggestions ADD COLUMN IF NOT EXISTS isbn TEXT;
+ALTER TABLE suggestions ADD COLUMN IF NOT EXISTS spine_color TEXT;
+ALTER TABLE suggestions ADD COLUMN IF NOT EXISTS details_checked BOOLEAN NOT NULL DEFAULT false;
 
 -- The recommender agent's latest picks (replaced on every run).
 CREATE TABLE IF NOT EXISTS picks (

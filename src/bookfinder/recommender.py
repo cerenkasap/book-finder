@@ -168,7 +168,13 @@ def build_tools(
                 return json.dumps({"error": f"catalog search failed: {exc}"})
             names = _titles([h.title for h in hits])
             log("search_catalog", query, f"{len(hits)} found: {names}" if hits else "nothing")
-            return _dump(hits)
+            short = [  # the agent needs a gist, not the whole blurb or image links
+                h.model_copy(
+                    update={"description": (h.description or "")[:300] or None}
+                ).model_dump(exclude={"isbn", "cover_url"})
+                for h in hits
+            ]
+            return json.dumps(short)
 
         tools.append(search_catalog)
     return tools, steps

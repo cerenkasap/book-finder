@@ -119,3 +119,22 @@ def test_pick_store_replaces_the_list(log: PostgresReadingLog) -> None:
     assert saved.picks[0].suggested_by == "Deniz"
     assert saved.run is not None and saved.run.steps == run.steps
     assert saved.run.dropped_already_read == ["Piranesi"]
+
+
+def test_suggestion_details_roundtrip(log: PostgresReadingLog) -> None:
+    from bookfinder.suggestions import BookDetails, PostgresSuggestionStore, SuggestionIn
+
+    store = PostgresSuggestionStore(URL or "")
+    row = store.add(SuggestionIn(title="Babel", author="R. F. Kuang"))
+    assert row.id in {r.id for r in store.missing_details(100)}
+    store.set_details(
+        row.id, BookDetails(description="Oxford", genres=["Fantasy"], spine_color="#b41e1e")
+    )
+    store.set_status(row.id, "approved")
+    [saved] = [r for r in store.by_status("approved") if r.id == row.id]
+    assert (saved.description, saved.genres, saved.spine_color) == (
+        "Oxford",
+        ["Fantasy"],
+        "#b41e1e",
+    )
+    assert saved.details_checked and row.id not in {r.id for r in store.missing_details(100)}

@@ -13,10 +13,20 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import anthropic
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
+from bookfinder.book_details import enrich_suggestions
 from bookfinder.config import settings
 from bookfinder.covers import fill_spine_colors
 from bookfinder.hardcover import (
@@ -93,7 +103,12 @@ class SyncStatus(BaseModel):
 
 
 def run_sync(
-    client: HardcoverClient, log: ReadingLog, status: SyncStatus, *, full: bool = False
+    client: HardcoverClient,
+    log: ReadingLog,
+    status: SyncStatus,
+    *,
+    full: bool = False,
+    suggestions: SuggestionStore | None = None,
 ) -> SyncResult:
     """One sync plus bookkeeping, shared by the button and the timer."""
     status.last_run_at = datetime.now(UTC)
@@ -108,16 +123,25 @@ def run_sync(
         fill_spine_colors(log)
     except Exception:  # cosmetic; never fail a sync over it
         logger.exception("cover colours failed")
+    if suggestions is not None:
+        try:
+            enrich_suggestions(suggestions, client)
+        except Exception:  # cosmetic too
+            logger.exception("suggestion details failed")
     return result
 
 
 async def sync_forever(
-    client: HardcoverClient, log: ReadingLog, status: SyncStatus, minutes: int
+    client: HardcoverClient,
+    log: ReadingLog,
+    status: SyncStatus,
+    minutes: int,
+    suggestions: SuggestionStore | None = None,
 ) -> None:
     """Background loop. sync() is blocking I/O, so it runs in a worker thread."""
     while True:
         try:
-            await asyncio.to_thread(run_sync, client, log, status)
+            await asyncio.to_thread(run_sync, client, log, status, suggestions=suggestions)
         except Exception:  # keep the loop alive; the next run retries
             logger.exception("hardcover sync failed")
         await asyncio.sleep(minutes * 60)
@@ -191,7 +215,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     task = None
     if app.state.hardcover and auto:
         task = asyncio.create_task(
-            sync_forever(app.state.hardcover, app.state.reading_log, app.state.sync_status, auto)
+            sync_forever(
+                app.state.hardcover,
+                app.state.reading_log,
+                app.state.sync_status,
+                auto,
+                app.state.suggestions,
+            )
         )
     rec_task = None
     if app.state.anthropic and settings.recommend_min_days is not None:
@@ -288,7 +318,13 @@ def sync_hardcover(request: Request, log: LogDep, full: bool = False) -> SyncRes
     if client is None:
         raise HTTPException(status_code=503, detail="Set BOOKFINDER_HARDCOVER_TOKEN to enable sync")
     try:
-        return run_sync(client, log, request.app.state.sync_status, full=full)
+        return run_sync(
+            client,
+            log,
+            request.app.state.sync_status,
+            full=full,
+            suggestions=request.app.state.suggestions,
+        )
     except HardcoverError as exc:
         logger.warning("hardcover sync failed: %s", exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -321,6 +357,10 @@ class PublicSuggestion(BaseModel):
     title: str
     author: str | None
     suggested_by: str | None
+    description: str | None = None
+    genres: list[str] = []
+    cover_url: str | None = None
+    spine_color: str | None = None
 
 
 class PickRun(BaseModel):
@@ -363,12 +403,14 @@ class ShelfResponse(BaseModel):
     suggestions: list[PublicSuggestion]
 
 
-def public_cover(book: FinishedBook) -> str | None:
+def open_library_cover(isbn: str | None) -> str | None:
     # Open Library covers on the public page; Hardcover asks public sites using its
     # user-uploaded images to run their own takedown process.
-    if book.isbn:
-        return f"https://covers.openlibrary.org/b/isbn/{book.isbn}-L.jpg?default=false"
-    return None
+    return f"https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg?default=false" if isbn else None
+
+
+def public_cover(book: FinishedBook) -> str | None:
+    return open_library_cover(book.isbn)
 
 
 def library_title(owner: str) -> str:
@@ -414,7 +456,15 @@ def build_shelf(
         ],
         genres=sorted(counts, key=lambda g: (-counts[g], g))[:12],
         suggestions=[
-            PublicSuggestion(title=s.title, author=s.author, suggested_by=s.suggested_by)
+            PublicSuggestion(
+                title=s.title,
+                author=s.author,
+                suggested_by=s.suggested_by,
+                description=s.description,
+                genres=s.genres,
+                cover_url=open_library_cover(s.isbn),
+                spine_color=s.spine_color or None,
+            )
             for s in suggestions.by_status("approved", limit=50)
         ],
         picks=saved.picks if saved else [],
@@ -501,11 +551,18 @@ def list_suggestions(suggestions: SuggestionsDep, status: Status = "pending") ->
 
 @app.post("/suggestions/{suggestion_id}/{action}", dependencies=[Depends(require_api_key)])
 def review_suggestion(
-    suggestion_id: int, action: str, suggestions: SuggestionsDep
+    suggestion_id: int,
+    action: str,
+    suggestions: SuggestionsDep,
+    request: Request,
+    background: BackgroundTasks,
 ) -> dict[str, str]:
     new_status: dict[str, Status] = {"approve": "approved", "dismiss": "dismissed"}
     if action not in new_status:
         raise HTTPException(status_code=404, detail="Unknown action")
     if not suggestions.set_status(suggestion_id, new_status[action]):
         raise HTTPException(status_code=404, detail="No such suggestion")
+    if action == "approve" and request.app.state.hardcover is not None:
+        # Look the book up after replying, so approving stays instant.
+        background.add_task(enrich_suggestions, suggestions, request.app.state.hardcover)
     return {"status": new_status[action]}
