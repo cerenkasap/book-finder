@@ -46,7 +46,9 @@ class Settings(BaseSettings):
         "medium"  # low | medium | high: more effort = more tool calls
     )
     recommendations: int = 5  # picks per run
-    recommend_every_days: int | None = 7  # unset = only when you press the button
+    # Run after you log a new book, at most once per this many days (batches a busy week).
+    # Unset = only when you press the button. No new books = no run = no cost.
+    recommend_min_days: int | None = 1
 
 
 settings = Settings()

@@ -149,3 +149,27 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
         picks = client.get("/api/shelf").json()["picks"]
         assert [p["title"] for p in picks] == ["Klara and the Sun", "Jonathan Strange & Mr Norrell"]
         assert picks[0]["reason"].startswith("Same quiet ache")
+
+
+def test_picks_run_only_after_a_new_book() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from bookfinder.main import picks_due
+    from bookfinder.picks import SavedPicks
+    from bookfinder.reading_log import FinishedBook
+
+    now = datetime(2026, 12, 22, 12, tzinfo=UTC)
+
+    def book(logged: datetime) -> FinishedBook:
+        return FinishedBook(
+            id=1, title="Dune", author="Frank Herbert", finished_on=logged.date(), created_at=logged
+        )
+
+    saved = SavedPicks(run_at=now - timedelta(days=3), picks=[])
+    old, new = book(now - timedelta(days=10)), book(now - timedelta(hours=2))
+    assert not picks_due(saved, [], now, 1)  # empty log
+    assert picks_due(None, [old], now, 1)  # first run
+    assert not picks_due(saved, [old], now, 1)  # nothing new: no run, no cost
+    assert picks_due(saved, [old, new], now, 1)  # a new book since the last picks
+    recent = SavedPicks(run_at=now - timedelta(hours=5), picks=[])
+    assert not picks_due(recent, [book(now - timedelta(hours=1))], now, 1)  # wait a day

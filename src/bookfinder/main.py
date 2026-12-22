@@ -7,7 +7,7 @@ import os
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
 from typing import Annotated, Any
@@ -28,7 +28,7 @@ from bookfinder.hardcover import (
 )
 from bookfinder.library import LoggedBook
 from bookfinder.notify import push
-from bookfinder.picks import InMemoryPickStore, PickStore, PostgresPickStore
+from bookfinder.picks import InMemoryPickStore, PickStore, PostgresPickStore, SavedPicks
 from bookfinder.reading_log import (
     FinishedBook,
     FinishedBookIn,
@@ -146,12 +146,23 @@ def run_recommender(state: Any) -> RunResult:
     return result
 
 
-async def recommend_forever(state: Any, days: int) -> None:
-    """Run when the last picks are older than `days`; check again every hour."""
+def picks_due(
+    saved: SavedPicks | None, books: list[FinishedBook], now: datetime, min_days: int
+) -> bool:
+    """New picks only after a newly logged book, so a quiet month costs nothing."""
+    if not books:
+        return False
+    if saved is None:
+        return True
+    newest = max(b.created_at for b in books)
+    return newest > saved.run_at and now - saved.run_at >= timedelta(days=min_days)
+
+
+async def recommend_forever(state: Any, min_days: int) -> None:
+    """Check every hour whether a new book has been logged since the last picks."""
     while True:
-        saved = state.picks.latest()
-        due = saved is None or (datetime.now(UTC) - saved.run_at).days >= days
-        if due and state.reading_log.recent(1):
+        books = state.reading_log.recent(1000)
+        if picks_due(state.picks.latest(), books, datetime.now(UTC), min_days):
             try:
                 await asyncio.to_thread(run_recommender, state)
             except Exception:
@@ -183,8 +194,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             sync_forever(app.state.hardcover, app.state.reading_log, app.state.sync_status, auto)
         )
     rec_task = None
-    if app.state.anthropic and settings.recommend_every_days:
-        rec_task = asyncio.create_task(recommend_forever(app.state, settings.recommend_every_days))
+    if app.state.anthropic and settings.recommend_min_days is not None:
+        rec_task = asyncio.create_task(recommend_forever(app.state, settings.recommend_min_days))
     yield
     for t in (task, rec_task):
         if t:

@@ -113,7 +113,7 @@ Restart Claude Desktop and the tools appear under the 🔨 icon.
 
 ## Picks from Claude (recommender agent)
 
-Every 7 days (or from the ⋯ menu, "Get new picks from Claude") an agent reads your log and
+After you log a new book (at most once a day; or from the ⋯ menu, "Get new picks from Claude") an agent reads your log and
 puts 5 books on the shelf under *Picked for me by Claude*, each with a one-line reason you
 see on hover. Your phone gets an ntfy push with the list.
 
