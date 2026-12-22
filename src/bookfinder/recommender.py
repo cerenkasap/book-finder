@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Sequence
+import time
+from collections.abc import Sequence
 from typing import Any, Literal, Protocol
 
 import anthropic
@@ -55,12 +56,24 @@ class Picks(BaseModel):
     picks: list[Pick]
 
 
+class Step(BaseModel):
+    """One tool call, as shown on the public shelf. Summaries hold counts and titles only,
+    never your private notes."""
+
+    tool: str
+    asked: str  # the tool's input, in words
+    found: str  # what came back, in a few words
+
+
 class RunResult(BaseModel):
     picks: list[Pick]
     dropped_already_read: list[str]  # model picks removed by the code check
     tool_calls: int
     input_tokens: int
     output_tokens: int
+    model: str = ""
+    seconds: float = 0.0
+    steps: list[Step] = []
 
 
 class Catalog(Protocol):
@@ -73,21 +86,30 @@ def _dump(obj: Any) -> str:
     return obj.model_dump_json() if isinstance(obj, BaseModel) else json.dumps(obj)
 
 
+def _titles(titles: Sequence[str], k: int = 3) -> str:
+    shown = ", ".join(titles[:k])
+    return shown + (f" and {len(titles) - k} more" if len(titles) > k else "")
+
+
 def build_tools(
     books: Sequence[LoggedBook], visitor_picks: Sequence[dict[str, Any]], catalog: Catalog | None
-) -> tuple[list[Any], Callable[[], int]]:
-    """Tools over a fixed snapshot of the log (the eval passes an older snapshot)."""
-    calls = 0
+) -> tuple[list[Any], list[Step]]:
+    """Tools over a fixed snapshot of the log (the eval passes an older snapshot).
 
-    def count() -> None:
-        nonlocal calls
-        calls += 1
+    Every call is recorded as a Step, so the shelf can show how the picks were made.
+    """
+    steps: list[Step] = []
+
+    def log(tool: str, asked: str, found: str) -> None:
+        steps.append(Step(tool=tool, asked=asked, found=found))
 
     @beta_tool
     def reading_stats() -> str:
         """Totals per year, favourite genres and authors, and the average rating."""
-        count()
-        return _dump(compute_stats(books))
+        stats = compute_stats(books)
+        genres = ", ".join(g for g, _ in stats.top_genres[:3]) or "none yet"
+        log("reading_stats", "overall stats", f"{stats.total} books; top genres: {genres}")
+        return _dump(stats)
 
     @beta_tool
     def reading_history(
@@ -100,10 +122,13 @@ def build_tools(
             genre: Only books with this genre.
             min_rating: Only books rated at least this (1-5).
         """
-        count()
         out = filter_books(books, year, genre)
         if min_rating:
             out = [b for b in out if (b.rating or 0) >= min_rating]
+        filters = [f"year {year}" if year else "", f"genre {genre}" if genre else "",
+                   f"rated {min_rating}+" if min_rating else ""]  # fmt: skip
+        asked = ", ".join(f for f in filters if f) or "all books"
+        log("reading_history", asked, f"{len(out)} books")
         return _dump(out[:60])
 
     @beta_tool
@@ -113,13 +138,15 @@ def build_tools(
         Args:
             query: Words to look for, e.g. a title or author.
         """
-        count()
-        return _dump(match_books(books, query)[:20])
+        found = match_books(books, query)[:20]
+        seen = f"already read: {_titles([b.title for b in found])}" if found else "not read yet"
+        log("search_my_books", query, seen)
+        return _dump(found)
 
     @beta_tool
     def visitor_recommendations() -> str:
         """Books that friends recommended on the reader's public shelf."""
-        count()
+        log("visitor_recommendations", "friends' suggestions", f"{len(visitor_picks)} books")
         return json.dumps(list(visitor_picks))
 
     tools: list[Any] = [reading_stats, reading_history, search_my_books, visitor_recommendations]
@@ -134,14 +161,17 @@ def build_tools(
             Args:
                 query: A theme, title, author or description to search for.
             """
-            count()
             try:
-                return _dump(cat.search_books(query, 10))
+                hits = cat.search_books(query, 10)
             except Exception as exc:  # let the model try another query
+                log("search_catalog", query, "search failed")
                 return json.dumps({"error": f"catalog search failed: {exc}"})
+            names = _titles([h.title for h in hits])
+            log("search_catalog", query, f"{len(hits)} found: {names}" if hits else "nothing")
+            return _dump(hits)
 
         tools.append(search_catalog)
-    return tools, lambda: calls
+    return tools, steps
 
 
 def keep_unread(
@@ -174,7 +204,8 @@ def recommend(
     fallbacks: bool = True,
 ) -> RunResult:
     n = n or settings.recommendations
-    tools, tool_calls = build_tools(books, visitor_picks, catalog)
+    tools, steps = build_tools(books, visitor_picks, catalog)
+    started = time.monotonic()
     runner = client.beta.messages.tool_runner(
         model=model or settings.recommender_model,
         max_tokens=16000,
@@ -210,7 +241,10 @@ def recommend(
     return RunResult(
         picks=kept,
         dropped_already_read=dropped,
-        tool_calls=tool_calls(),
+        tool_calls=len(steps),
         input_tokens=input_tokens,
         output_tokens=output_tokens,
+        model=final.model,
+        seconds=round(time.monotonic() - started, 1),
+        steps=steps,
     )

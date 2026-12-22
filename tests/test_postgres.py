@@ -94,15 +94,28 @@ def test_spine_color_kept_until_cover_changes(log: PostgresReadingLog) -> None:
 
 def test_pick_store_replaces_the_list(log: PostgresReadingLog) -> None:
     from bookfinder.picks import PostgresPickStore
-    from bookfinder.recommender import Pick
+    from bookfinder.recommender import Pick, RunResult, Step
 
     store = PostgresPickStore(URL or "")
     store.replace([Pick(title="Old", author="A", reason="r")])
+    run = RunResult(
+        picks=[],
+        dropped_already_read=["Piranesi"],
+        tool_calls=1,
+        input_tokens=9,
+        output_tokens=3,
+        model="m",
+        seconds=1.5,
+        steps=[Step(tool="search_catalog", asked="sand", found="1 found: Dune")],
+    )
     store.replace(
         [Pick(title="Dune", author="Frank Herbert", reason="sand", suggested_by="Deniz"),
-         Pick(title="Circe", author="Madeline Miller", reason="myth")]
+         Pick(title="Circe", author="Madeline Miller", reason="myth")],
+        run,
     )  # fmt: skip
     saved = store.latest()
     assert saved is not None
     assert [p.title for p in saved.picks] == ["Dune", "Circe"]
     assert saved.picks[0].suggested_by == "Deniz"
+    assert saved.run is not None and saved.run.steps == run.steps
+    assert saved.run.dropped_already_read == ["Piranesi"]

@@ -46,6 +46,9 @@ class Settings(BaseSettings):
         "medium"  # low | medium | high: more effort = more tool calls
     )
     recommendations: int = 5  # picks per run
+    # $ per million tokens, only to show what a run cost. Unset = cost not shown.
+    recommender_price_in: float | None = None
+    recommender_price_out: float | None = None
     # Run after you log a new book, at most once per this many days (batches a busy week).
     # Unset = only when you press the button. No new books = no run = no cost.
     recommend_min_days: int | None = 1

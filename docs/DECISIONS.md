@@ -65,4 +65,11 @@ Write one short entry per decision: what, why, what breaks at scale.
 - **Backtest eval instead of a hand-made gold set.** My own future reading is the label:
   hide the last N books and measure title and author hit rate. Small and noisy, so it's
   averaged over several runs and reported, not used as a CI gate (it costs money).
+- **Show the agent's work on the public page.** Each tool call is recorded as a short step
+  (what it asked, what came back) and saved with the picks, so anyone can open "How Claude
+  picked these" and see the searches, the books the code check removed, tokens, time and
+  cost. Observability you can demo, and it keeps the agent honest. Steps hold counts and
+  titles only, never private notes.
+- **Run only after a new book, not on a timer.** No new reading means nothing new to
+  learn from, so a quiet month costs nothing.
 

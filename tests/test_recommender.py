@@ -82,6 +82,11 @@ def test_agent_runs_tools_and_drops_books_already_read() -> None:
     assert result.dropped_already_read == ["Piranesi (Special Edition)"]
     assert result.tool_calls == 2 and catalog.queries == ["quiet novels about memory"]
     assert (result.input_tokens, result.output_tokens) == (2000, 400)
+    assert result.model == "claude-opus-5-6"
+    assert [(s.tool, s.asked, s.found) for s in result.steps] == [
+        ("reading_stats", "overall stats", "2 books; top genres: Fantasy, Literary Fiction"),
+        ("search_catalog", "quiet novels about memory", "1 found: Klara and the Sun"),
+    ]
 
     first, second = requests
     assert first["body"]["model"] == "claude-opus-5-6"
@@ -136,6 +141,8 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
     monkeypatch.setattr(settings, "database_url", None)
     monkeypatch.setattr(settings, "api_key", "secret")
     monkeypatch.setattr(settings, "ntfy_topic", None)
+    monkeypatch.setattr(settings, "recommender_price_in", 4.0)
+    monkeypatch.setattr(settings, "recommender_price_out", 20.0)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     key = {"X-API-Key": "secret"}
     with TestClient(app) as client:
@@ -146,7 +153,12 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
         assert client.post("/recommend").status_code == 401  # needs the key
         res = client.post("/recommend", headers=key)
         assert res.status_code == 200, res.text
-        picks = client.get("/api/shelf").json()["picks"]
+        shelf = client.get("/api/shelf").json()
+        picks = shelf["picks"]
+        run = shelf["pick_run"]
+        assert run["model"] == "claude-opus-5-6" and run["tool_calls"] == len(run["steps"])
+        assert run["cost_usd"] == 0.016  # (2000 * $4 + 400 * $20) per million tokens
+        assert run["dropped_already_read"] == ["Piranesi (Special Edition)"]
         assert [p["title"] for p in picks] == ["Klara and the Sun", "Jonathan Strange & Mr Norrell"]
         assert picks[0]["reason"].startswith("Same quiet ache")
 
