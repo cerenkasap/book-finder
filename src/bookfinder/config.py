@@ -1,7 +1,14 @@
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_prompts_dir() -> Path:
+    """The repo's prompts/ when running from a checkout, else ./prompts (the Docker image)."""
+    repo = Path(__file__).resolve().parents[2] / "prompts"
+    return repo if repo.is_dir() else Path("prompts")
 
 
 class Settings(BaseSettings):
@@ -10,6 +17,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="BOOKFINDER_", env_file=".env")
 
     data_path: Path = Path("data/sample_books.json")
+    prompts_dir: Path = Field(default_factory=_default_prompts_dir)
     default_k: int = 5
     # Postgres URL (local Docker or Neon). Unset = in-memory reading log, lost on restart.
     database_url: str | None = None
