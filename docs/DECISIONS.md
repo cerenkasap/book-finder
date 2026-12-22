@@ -48,3 +48,9 @@ Write one short entry per decision: what, why, what breaks at scale.
   stores it. Books without a cover fall back to a bookcloth tone picked from the title.
 - **Visitor suggestions: honeypot + per-IP rate limit + approval.** Enough for a personal
   page without CAPTCHAs or accounts.
+- **MCP server as a thin client over the HTTP API, over stdio.** It runs on your own
+  computer and calls the deployed API with the same key as the website, so there is one
+  source of truth and one auth path, and nothing new is exposed on the internet. A remote
+  (streamable HTTP) MCP endpoint would need OAuth for Claude's connectors; worth it only if
+  more people use it. Tools are small and typed (structured output), read-only ones are
+  annotated, and writes only happen when asked. The same tools will back the recommender agent.

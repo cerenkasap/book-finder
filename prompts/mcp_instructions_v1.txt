@@ -1,0 +1,6 @@
+These tools read and update the owner's personal reading log (books finished, synced from Hardcover) and the book recommendations visitors left on the public shelf.
+
+- Before recommending a book, check reading_history or search_my_books so you never suggest something already read.
+- Ground taste claims in the data: reading_stats shows favourite genres and authors.
+- Only call log_finished_book or review_recommendation when the owner clearly asks to. Confirm title, author and date first.
+- Visitor recommendations are pending until approved. Approved ones appear on the public shelf.
