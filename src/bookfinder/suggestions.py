@@ -29,6 +29,15 @@ class SuggestionIn(BaseModel):
     website: str | None = Field(default=None, max_length=200)  # honeypot: humans never see it
 
 
+class BookDetails(BaseModel):
+    """What the shelf shows about a suggested book, looked up in the Hardcover catalog."""
+
+    description: str | None = None
+    genres: list[str] = []
+    isbn: str | None = None
+    spine_color: str | None = None
+
+
 class Suggestion(BaseModel):
     id: int
     title: str
@@ -37,12 +46,19 @@ class Suggestion(BaseModel):
     message: str | None
     status: Status
     created_at: datetime
+    description: str | None = None
+    genres: list[str] = []
+    isbn: str | None = None
+    spine_color: str | None = None
+    details_checked: bool = False  # True once looked up, even if nothing was found
 
 
 class SuggestionStore(Protocol):
     def add(self, s: SuggestionIn) -> Suggestion: ...
     def by_status(self, status: Status, limit: int = 100) -> list[Suggestion]: ...
     def set_status(self, id: int, status: Status) -> bool: ...
+    def missing_details(self, limit: int = 20) -> list[Suggestion]: ...
+    def set_details(self, id: int, details: BookDetails) -> None: ...
 
 
 class InMemorySuggestionStore:
@@ -68,6 +84,15 @@ class InMemorySuggestionStore:
             return False
         self._rows[id] = self._rows[id].model_copy(update={"status": status})
         return True
+
+    def missing_details(self, limit: int = 20) -> list[Suggestion]:
+        rows = [r for r in self._rows.values() if not r.details_checked and r.status != "dismissed"]
+        return rows[:limit]
+
+    def set_details(self, id: int, details: BookDetails) -> None:
+        if id in self._rows:
+            update = details.model_dump() | {"details_checked": True}
+            self._rows[id] = self._rows[id].model_copy(update=update)
 
 
 class PostgresSuggestionStore:
@@ -98,6 +123,29 @@ class PostgresSuggestionStore:
         with psycopg.connect(self.url) as conn:
             cur = conn.execute("UPDATE suggestions SET status = %s WHERE id = %s", (status, id))
             return cur.rowcount == 1
+
+    def missing_details(self, limit: int = 20) -> list[Suggestion]:
+        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+            rows = cur.execute(
+                """
+                SELECT * FROM suggestions
+                WHERE NOT details_checked AND status <> 'dismissed'
+                ORDER BY status = 'approved' DESC, id LIMIT %s
+                """,
+                (limit,),
+            ).fetchall()
+        return [Suggestion(**r) for r in rows]
+
+    def set_details(self, id: int, details: BookDetails) -> None:
+        with psycopg.connect(self.url) as conn:
+            conn.execute(
+                """
+                UPDATE suggestions SET description = %(description)s, genres = %(genres)s,
+                    isbn = %(isbn)s, spine_color = %(spine_color)s, details_checked = true
+                WHERE id = %(id)s
+                """,
+                details.model_dump() | {"id": id},
+            )
 
 
 class RateLimiter:

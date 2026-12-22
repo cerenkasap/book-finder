@@ -402,10 +402,12 @@ function render() {
   $("rec-count").textContent = recs.length
     ? `${recs.length} recommendation${recs.length === 1 ? "" : "s"} so far` : "Be the first to recommend one";
   $("rec-shelf").hidden = recs.length === 0;
-  $("rec-row").replaceChildren(...recs.map((s, i) => spine({
-    title: s.title, author: s.author,
-    meta: s.suggested_by ? `Recommended by ${s.suggested_by}` : "Recommended by a friend",
-  }, i)));
+  $("rec-row").replaceChildren(...recs.map((s, i) => {
+    // Same card and colours as the books I read, from the catalog when the book was found.
+    const meta = s.suggested_by ? `Recommended by ${s.suggested_by}` : "Recommended by a friend";
+    return spine({ title: s.title, author: s.author, meta, genre: (s.genres || [])[0], color: s.spine_color }, i,
+      () => open({ ...s, author: s.author || "", genres: s.genres || [] }, meta));
+  }));
 
   // The recommender agent's picks: the hover card shows why each was chosen.
   const picks = data.picks || [];
@@ -451,7 +453,7 @@ function showTrace(run) {
   $("trace-dropped").textContent = `Removed by the code check because I'd already read them: ${dropped.join(", ")}`;
 }
 
-function open(b) {
+function open(b, meta) {
   const img = $("d-cover");
   img.hidden = true; img.removeAttribute("src");
   if (b.cover_url && b.cover_url.startsWith("https://")) {
@@ -460,9 +462,9 @@ function open(b) {
   }
   $("d-title").textContent = b.title;
   $("d-author").textContent = b.author;
-  $("d-meta").textContent = finished(b.finished_on);
+  $("d-meta").textContent = meta || finished(b.finished_on);
   $("d-tags").replaceChildren(...b.genres.map((g) => el("span", "", g)));
-  $("d-desc").textContent = b.description || "";
+  $("d-desc").textContent = b.description || (meta ? "No description found for this one yet." : "");
   $("dlg").showModal();
 }
 for (const d of document.querySelectorAll("dialog")) {

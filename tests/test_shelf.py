@@ -62,8 +62,9 @@ def test_suggestion_flow(client: TestClient) -> None:
     [pending] = client.get("/suggestions", headers=key).json()
     assert client.post(f"/suggestions/{pending['id']}/approve", headers=key).status_code == 200
     assert client.get("/api/shelf").json()["suggestions"] == [
-        {"title": "Piranesi", "author": None, "suggested_by": "Ada"}
-    ]
+        {"title": "Piranesi", "author": None, "suggested_by": "Ada", "description": None,
+         "genres": [], "cover_url": None, "spine_color": None}
+    ]  # fmt: skip
     assert client.post("/suggestions/999/approve", headers=key).status_code == 404
     assert client.post(f"/suggestions/{pending['id']}/delete", headers=key).status_code == 404
 

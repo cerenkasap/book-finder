@@ -77,3 +77,8 @@ Write one short entry per decision: what, why, what breaks at scale.
 - **Run only after a new book, not on a timer.** No new reading means nothing new to
   learn from, so a quiet month costs nothing.
 
+- **Friends' suggestions look like real books.** A visitor types only a title (and maybe
+  an author), so after approval the app searches the Hardcover catalog once and keeps the
+  blurb, genres, ISBN and cover colour. It only accepts the same title and author: no
+  blurb beats the wrong book's blurb. Misses are marked checked so they aren't searched
+  again; failed searches are retried on the next sync.
