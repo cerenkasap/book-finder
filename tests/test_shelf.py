@@ -102,3 +102,51 @@ def test_library_title_reads_naturally(client: TestClient) -> None:
     data = client.get("/api/shelf").json()
     assert data["title"] == library_title(data["owner"])
     assert "quotes" not in data  # quotes were removed from the public page
+
+
+def _png(rgb: tuple[int, int, int], border: bool = True) -> bytes:
+    from io import BytesIO
+
+    from PIL import Image
+
+    img = Image.new("RGB", (40, 60), (255, 255, 255) if border else rgb)
+    img.paste(Image.new("RGB", (30, 50), rgb), (5, 5))
+    out = BytesIO()
+    img.save(out, "PNG")
+    return out.getvalue()
+
+
+def test_dominant_color_skips_white_border() -> None:
+    from bookfinder.covers import dominant_color
+
+    assert dominant_color(_png((30, 60, 120))) == "#1e3c78"
+
+
+def test_spine_colors_fill_from_covers(client: TestClient) -> None:
+    import httpx
+
+    from bookfinder.covers import fill_spine_colors
+
+    key = {"X-API-Key": "secret"}
+    client.post(
+        "/finished",
+        json={"title": "Dune", "author": "Frank Herbert", "cover_url": "https://img.test/dune.png"},
+        headers=key,
+    )
+    client.post(
+        "/finished",
+        json={"title": "Lost", "author": "Nobody", "cover_url": "https://img.test/missing.png"},
+        headers=key,
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/dune.png":
+            return httpx.Response(200, content=_png((200, 120, 40)))
+        return httpx.Response(404)
+
+    log = client.app.state.reading_log  # type: ignore[attr-defined]
+    assert fill_spine_colors(log, transport=httpx.MockTransport(handler)) == 1
+    assert log.missing_spine_colors(10) == []  # the failed one is marked, not retried
+    books = {b["title"]: b for b in client.get("/api/shelf").json()["books"]}
+    assert books["Dune"]["spine_color"] == "#c87828"
+    assert books["Lost"]["spine_color"] is None

@@ -45,6 +45,9 @@ class FinishedBookIn(BaseModel):
 class FinishedBook(FinishedBookIn):
     id: int
     created_at: datetime
+    # Main colour of the cover, for the public shelf's spines. None = not checked yet,
+    # "" = checked but no usable cover.
+    spine_color: str | None = None
 
 
 def dedupe_key(book: FinishedBookIn) -> tuple[str, str, date]:
@@ -69,6 +72,12 @@ class ReadingLog(Protocol):
         ...
 
     def set_cursor(self, source: str, value: datetime) -> None: ...
+
+    def missing_spine_colors(self, limit: int) -> list[FinishedBook]:
+        """Books with a cover whose colour hasn't been worked out yet."""
+        ...
+
+    def set_spine_color(self, book_id: int, color: str) -> None: ...
 
 
 class InMemoryReadingLog:
@@ -98,7 +107,10 @@ class InMemoryReadingLog:
         old = self._rows.pop(old_key)
         new_key = dedupe_key(book)
         self._rows[new_key] = FinishedBook(
-            id=old.id, created_at=old.created_at, **book.model_dump()
+            id=old.id,
+            created_at=old.created_at,
+            spine_color=old.spine_color if book.cover_url == old.cover_url else None,
+            **book.model_dump(),
         )
         self._by_hardcover[book.hardcover_id] = new_key
         return False
@@ -112,6 +124,16 @@ class InMemoryReadingLog:
 
     def set_cursor(self, source: str, value: datetime) -> None:
         self._cursors[source] = value
+
+    def missing_spine_colors(self, limit: int) -> list[FinishedBook]:
+        todo = [r for r in self._rows.values() if r.spine_color is None and (r.cover_url or r.isbn)]
+        return todo[:limit]
+
+    def set_spine_color(self, book_id: int, color: str) -> None:
+        for key, row in self._rows.items():  # O(n), fine for an in-memory dev store
+            if row.id == book_id:
+                self._rows[key] = row.model_copy(update={"spine_color": color})
+                return
 
 
 INSERT_COLUMNS = (
@@ -174,6 +196,8 @@ class PostgresReadingLog:
                     finished_on = EXCLUDED.finished_on, rating = EXCLUDED.rating,
                     notes = EXCLUDED.notes, isbn = EXCLUDED.isbn,
                     description = EXCLUDED.description, cover_url = EXCLUDED.cover_url,
+                    spine_color = CASE WHEN finished_books.cover_url IS DISTINCT FROM
+                        EXCLUDED.cover_url THEN NULL ELSE finished_books.spine_color END,
                     genres = EXCLUDED.genres
                 RETURNING (xmax = 0) AS inserted
                 """,
@@ -220,4 +244,22 @@ class PostgresReadingLog:
                 ON CONFLICT (source) DO UPDATE SET cursor = EXCLUDED.cursor
                 """,
                 (source, value),
+            )
+
+    def missing_spine_colors(self, limit: int) -> list[FinishedBook]:
+        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+            rows = cur.execute(
+                """
+                SELECT * FROM finished_books
+                WHERE spine_color IS NULL AND (cover_url IS NOT NULL OR isbn IS NOT NULL)
+                ORDER BY finished_on DESC LIMIT %s
+                """,
+                (limit,),
+            ).fetchall()
+        return [FinishedBook(**r) for r in rows]
+
+    def set_spine_color(self, book_id: int, color: str) -> None:
+        with psycopg.connect(self.url) as conn:
+            conn.execute(
+                "UPDATE finished_books SET spine_color = %s WHERE id = %s", (color, book_id)
             )

@@ -55,8 +55,8 @@ curl localhost:8000/finished
 
 ## Public shelf
 
-`/shelf` is a read-only page you can share. Your finished books stand as spines on one long
-shelf (newest first, with a bookend per year). Hover or focus a spine for a card with the
+`/shelf` is a read-only page you can share. Your finished books stand as spines, in the main
+colour of each cover, on one long shelf (newest first, with a bookend per year). Hover or focus a spine for a card with the
 title, author, when you finished it and its genres; click it for the cover and blurb.
 Visitors can search in plain words ("short sad novels"), filter by genre, and add a
 recommendation under "What should I read next?" (hidden until you approve it; you get an
