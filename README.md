@@ -5,9 +5,9 @@ running in production for under $1 a month.**
 
 **Live:** [books.cerenkasap.ca](https://books.cerenkasap.ca)
 
-![The shelf, a Claude pick with its reason, and the "How Claude picked these" trace](docs/demo.gif)
+![The live shelf, a Claude pick with its reason, and the "How Claude picked these" trace](docs/demo.gif)
 
-<sub>Demo data in the GIF; the live site shows my real books.</sub>
+**[Watch the 1-minute demo video](docs/book-finder-demo.mp4)** (captioned, no sound).
 
 ## At a glance
 
