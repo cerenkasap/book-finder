@@ -92,3 +92,9 @@ Write one short entry per decision: what, why, what breaks at scale.
   each) Sonnet cost $0.149 a run vs $0.284 for Opus, used fewer tool calls, and was the
   only one to name an author I actually read next. Neither hit an exact title, so the next
   step is a fairer score (genre overlap) and human feedback, not a bigger model.
+
+- **Claude's picks and friends' picks stay separate.** v1 of the prompt treated friends'
+  suggestions as strong candidates, so Claude's row repeated books already on the friends'
+  row (3 of 5 in one live run). v2 tells Claude to avoid them, and the code removes any that
+  slip through, the same "model suggests, code checks" pattern as for books already read.
+  Two rows now mean two independent sources, which is also easier to evaluate.

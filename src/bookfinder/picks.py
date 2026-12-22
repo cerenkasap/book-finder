@@ -55,7 +55,7 @@ class PostgresPickStore:
                     INSERT INTO picks (run_at, position, title, author, reason, suggested_by)
                     VALUES (%s, %s, %s, %s, %s, %s)
                     """,
-                    (run_at, i, p.title, p.author, p.reason, p.suggested_by),
+                    (run_at, i, p.title, p.author, p.reason, None),  # column kept for old rows
                 )
         return SavedPicks(run_at=run_at, picks=list(picks), run=run)
 
@@ -68,8 +68,7 @@ class PostgresPickStore:
         return SavedPicks(
             run_at=rows[0]["run_at"],
             picks=[
-                Pick(title=r["title"], author=r["author"], reason=r["reason"],
-                     suggested_by=r["suggested_by"])
+                Pick(title=r["title"], author=r["author"], reason=r["reason"])
                 for r in rows
             ],
             run=RunResult.model_validate(trace["result"] | {"picks": []}) if trace else None,

@@ -375,6 +375,7 @@ class PickRun(BaseModel):
     cost_usd: float | None  # None when prices aren't configured
     steps: list[Step]
     dropped_already_read: list[str]
+    dropped_friend_picks: list[str] = []
 
 
 def pick_run(saved: SavedPicks) -> PickRun | None:
@@ -390,6 +391,7 @@ def pick_run(saved: SavedPicks) -> PickRun | None:
         tool_calls=run.tool_calls, input_tokens=run.input_tokens,
         output_tokens=run.output_tokens, cost_usd=cost, steps=run.steps,
         dropped_already_read=run.dropped_already_read,
+        dropped_friend_picks=run.dropped_friend_picks,
     )  # fmt: skip
 
 

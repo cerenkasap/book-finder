@@ -41,7 +41,7 @@ FINAL = {
          "reason": "Same quiet ache as The Remains of the Day."},
         {"title": "Piranesi (Special Edition)", "author": "Susanna Clarke", "reason": "Loved it."},
         {"title": "Jonathan Strange & Mr Norrell", "author": "Susanna Clarke",
-         "reason": "More of Clarke's strange magic.", "suggested_by": "Deniz"},
+         "reason": "More of Clarke's strange magic."},
     ]
 }  # fmt: skip
 
@@ -68,18 +68,16 @@ def fake_client(requests: list[dict[str, Any]]) -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key="test", http_client=http, max_retries=0)
 
 
-def test_agent_runs_tools_and_drops_books_already_read() -> None:
+def test_agent_drops_books_already_read_and_friends_picks() -> None:
     requests: list[dict[str, Any]] = []
     catalog = FakeCatalog()
     visitors = [{"title": "Jonathan Strange & Mr Norrell", "suggested_by": "Deniz"}]
     result = recommend(fake_client(requests), BOOKS, visitors, catalog, n=5)
 
-    assert [p.title for p in result.picks] == [
-        "Klara and the Sun",
-        "Jonathan Strange & Mr Norrell",
-    ]
-    assert result.picks[1].suggested_by == "Deniz"
+    # Friends' books have their own shelf, so the code removes them from Claude's picks.
+    assert [p.title for p in result.picks] == ["Klara and the Sun"]
     assert result.dropped_already_read == ["Piranesi (Special Edition)"]
+    assert result.dropped_friend_picks == ["Jonathan Strange & Mr Norrell"]
     assert result.tool_calls == 2 and catalog.queries == ["quiet novels about memory"]
     assert (result.input_tokens, result.output_tokens) == (2000, 400)
     assert result.model == "claude-sonnet-5-6"
@@ -94,7 +92,7 @@ def test_agent_runs_tools_and_drops_books_already_read() -> None:
     assert "server-side-fallback-2026-07-01" in first["beta"]
     assert {t["name"] for t in first["body"]["tools"]} == {
         "reading_stats", "reading_history", "search_my_books",
-        "visitor_recommendations", "search_catalog",
+        "friends_suggestions", "search_catalog",
     }  # fmt: skip
     results = [b for b in second["body"]["messages"][-1]["content"] if b["type"] == "tool_result"]
     stats = json.loads(results[0]["content"][0]["text"] if isinstance(results[0]["content"], list)
@@ -104,8 +102,9 @@ def test_agent_runs_tools_and_drops_books_already_read() -> None:
 
 def test_keep_unread_dedupes_and_caps() -> None:
     picks = [Pick(title=t, author="A", reason="r") for t in ["A", "a!", "B", "Piranesi", "C"]]
-    kept, dropped = keep_unread(picks, BOOKS, n=2)
-    assert [p.title for p in kept] == ["A", "B"] and dropped == ["Piranesi"]
+    kept, dropped, friends = keep_unread(picks, BOOKS, n=2, friend_titles=["b: a novel"])
+    assert [p.title for p in kept] == ["A", "C"]
+    assert dropped == ["Piranesi"] and friends == ["B"]
 
 
 def test_normalize_title() -> None:

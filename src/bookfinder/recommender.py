@@ -36,7 +36,7 @@ logger = logging.getLogger("bookfinder.recommender")
 
 def load_prompt() -> str:
     # Read when the agent runs, not at import, so a missing file can't stop the whole app.
-    return (settings.prompts_dir / "recommender_v1.txt").read_text()
+    return (settings.prompts_dir / "recommender_v2.txt").read_text()
 
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -47,9 +47,6 @@ class Pick(BaseModel):
     title: str
     author: str
     reason: str = Field(description="One sentence, max 30 words, citing books from the log")
-    suggested_by: str | None = Field(
-        default=None, description="Name of the friend who recommended it, if it came from them"
-    )
 
 
 class Picks(BaseModel):
@@ -68,6 +65,7 @@ class Step(BaseModel):
 class RunResult(BaseModel):
     picks: list[Pick]
     dropped_already_read: list[str]  # model picks removed by the code check
+    dropped_friend_picks: list[str] = []  # already on the friends' shelf, so removed too
     tool_calls: int
     input_tokens: int
     output_tokens: int
@@ -144,12 +142,12 @@ def build_tools(
         return _dump(found)
 
     @beta_tool
-    def visitor_recommendations() -> str:
-        """Books that friends recommended on the reader's public shelf."""
-        log("visitor_recommendations", "friends' suggestions", f"{len(visitor_picks)} books")
+    def friends_suggestions() -> str:
+        """Books friends already recommended. They have their own shelf, so never pick them."""
+        log("friends_suggestions", "friends' suggestions", f"{len(visitor_picks)} books")
         return json.dumps(list(visitor_picks))
 
-    tools: list[Any] = [reading_stats, reading_history, search_my_books, visitor_recommendations]
+    tools: list[Any] = [reading_stats, reading_history, search_my_books, friends_suggestions]
 
     if catalog is not None:
         cat = catalog
@@ -181,21 +179,29 @@ def build_tools(
 
 
 def keep_unread(
-    picks: Sequence[Pick], books: Sequence[LoggedBook], n: int
-) -> tuple[list[Pick], list[str]]:
-    """Drop picks already in the log or repeated; O(books + picks) with a set."""
+    picks: Sequence[Pick], books: Sequence[LoggedBook], n: int, friend_titles: Sequence[str] = ()
+) -> tuple[list[Pick], list[str], list[str]]:
+    """Drop picks already read, already suggested by a friend, or repeated.
+
+    Returns (kept, dropped as read, dropped as a friend's pick). Set lookups, so
+    O(books + friends + picks).
+    """
     read = {normalize_title(b.title) for b in books}
+    friends = {normalize_title(t) for t in friend_titles}
     seen: set[str] = set()
     kept: list[Pick] = []
     dropped: list[str] = []
+    from_friends: list[str] = []
     for p in picks:
         key = normalize_title(p.title)
         if key in read:
             dropped.append(p.title)
+        elif key in friends:
+            from_friends.append(p.title)
         elif key not in seen:
             seen.add(key)
             kept.append(p)
-    return kept[:n], dropped
+    return kept[:n], dropped, from_friends
 
 
 def recommend(
@@ -243,10 +249,12 @@ def recommend(
     if not isinstance(parsed, Picks):
         text = next((b.text for b in final.content if b.type == "text"), "")
         parsed = Picks.model_validate_json(text)
-    kept, dropped = keep_unread(parsed.picks, books, n)
+    friend_titles = [str(v.get("title", "")) for v in visitor_picks]
+    kept, dropped, from_friends = keep_unread(parsed.picks, books, n, friend_titles)
     return RunResult(
         picks=kept,
         dropped_already_read=dropped,
+        dropped_friend_picks=from_friends,
         tool_calls=len(steps),
         input_tokens=input_tokens,
         output_tokens=output_tokens,
