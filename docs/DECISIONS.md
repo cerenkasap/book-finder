@@ -87,3 +87,8 @@ Write one short entry per decision: what, why, what breaks at scale.
   (each friend's note stays in the review list), and the public shelf merges approved ones
   by normalized title, so "Piranesi" and "piranesi: a novel" become one spine credited to
   "Ada and Ben". Merging at display time means nothing is lost and no migration is needed.
+
+- **Sonnet stays the recommender after the first backtest.** On my real history (3 runs
+  each) Sonnet cost $0.149 a run vs $0.284 for Opus, used fewer tool calls, and was the
+  only one to name an author I actually read next. Neither hit an exact title, so the next
+  step is a fairer score (genre overlap) and human feedback, not a bigger model.

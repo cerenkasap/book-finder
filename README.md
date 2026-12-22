@@ -142,6 +142,26 @@ recommend from the books before them, and reports how many picks match the hidde
 title and by author, how many repeats the code had to drop, and tokens per run. It calls
 the Claude API, so it costs money and isn't part of CI.
 
+**First results (2026-12-22, my real history, last 10 books hidden, 3 runs per model):**
+
+| Model | title hit | author hit | tool calls | tokens in / out | cost per run |
+|---|---|---|---|---|---|
+| Claude Sonnet 5.6 | 0.00 | 0.13 | 21.3 | 64,011 / 2,104 | $0.149 |
+| Claude Opus 5.6 | 0.00 | 0.00 | 28.3 | 59,106 / 2,389 | $0.284 |
+
+What this says, honestly:
+- Exact title hits are 0 for both. Guessing the exact next 10 books out of millions is a
+  very strict test, and my last 10 were unusual (a humour book, Backman novellas, memoirs).
+  The metric is too strict to separate the models, so a genre-overlap score is next.
+- Sonnet found an author I really did read next (Freida McFadden) in 2 of 3 runs. Opus
+  never did. With one holdout and 3 runs this is a hint, not proof.
+- Opus was more stable (the same 3 or 4 picks every run); Sonnet varied more.
+- Sonnet cost about half as much per run and used fewer tool calls. Running once per
+  finished book, that is roughly $0.50 a month, inside the $2 budget. So Sonnet stays the
+  default.
+- About 60k input tokens per run is mostly the tool loop re-sending context. Prompt
+  caching should cut that; it is the next cost experiment.
+
 ## Deploy (Oracle Cloud Always Free)
 
 On a fresh Ubuntu 24.04 VM (Ampere A1, 2 OCPU / 12 GB), after allowing TCP 80 and 443
