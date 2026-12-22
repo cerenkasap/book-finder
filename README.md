@@ -46,7 +46,7 @@ curl localhost:8000/finished
 
 - **Sync from [Hardcover](https://hardcover.app):** mark a book Read in the Hardcover app and
   it lands here. Create a token in Hardcover (Settings > Hardcover API) with only the
-  `read:me:content`, `read:library` and `read:catalog:data` scopes, then set
+  `read:me:content`, `read:library`, `read:catalog:data` and `read:catalog:search` scopes (search: the recommender and friends' book details), then set
   `BOOKFINDER_HARDCOVER_TOKEN`. Sync with the form's "Sync now" button or
   `curl -X POST localhost:8000/sync/hardcover`, or set `BOOKFINDER_HARDCOVER_SYNC_MINUTES`
   to sync on a timer. The first run pulls your whole history (Goodreads imports included);

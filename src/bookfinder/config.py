@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     # Shared secret for write endpoints (X-API-Key header). Unset = open, for local dev only.
     api_key: str | None = None
     # Hardcover personal access token (scopes: read:me:content, read:library,
-    # read:catalog:data). Unset = Hardcover sync disabled.
+    # read:catalog:data, read:catalog:search). Unset = Hardcover sync disabled.
     hardcover_token: str | None = None
     # Sync automatically every N minutes while the server runs. Unset = manual only.
     hardcover_sync_minutes: int | None = None
