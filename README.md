@@ -1,24 +1,52 @@
 # Book Finder
 
-Vibe search for books ("quiet, short, about attention") with an eval harness and LLMOps basics.
-Status: **v1 baseline** (inverted-index search, API, Docker, CI, eval gate).
+**A live reading shelf with a Claude recommender agent, an MCP server and measured evals,
+running in production for under $1 a month.**
 
-## Idea in one picture
+**Live:** [books.cerenkasap.ca](https://books.cerenkasap.ca)
 
-```
-User -> FastAPI /search -> SearchIndex -> ranked books
-                              ^
-        evals/run_eval.py measures it (recall@k) and gates CI
-```
+![The shelf, a Claude pick with its reason, and the "How Claude picked these" trace](docs/demo.gif)
 
-Roadmap (one layer at a time, each measured by the eval set):
+<sub>Demo data in the GIF; the live site shows my real books.</sub>
 
-| Version | Adds |
+## At a glance
+
+| What | Result |
 |---|---|
-| v1 | API, Docker, CI, ruff + ty + pytest, eval gate, baseline numbers |
-| v1.5 | Open Library data (data dumps + Polars), Postgres + pgvector, hybrid search, reranking |
-| v2 | Chat agent (tools, memory, retries, guardrails), tracing, taste profile, Redis cache, AWS deploy |
-| v3 | MCP server (NYT Books API tools), system design write-up, load test |
+| Recommender agent backtest (last 10 books hidden, 3 runs) | Sonnet 5.6 matched or beat Opus 5.6 at **$0.15 vs $0.28 per run**, so Sonnet ships |
+| Search eval (gold set, gates CI) | mean **recall@5 = 0.857** (minimum 0.6) |
+| Running cost | about **$0.50 a month** in model calls; hosting on Oracle Always Free |
+| Tests | 58 automated tests (ruff, ty, pytest, Postgres) on every PR |
+
+- **Agent with tools:** after each new book, Claude searches my history and a book catalog,
+  then returns structured picks. Code removes anything I've already read. Every step, token
+  and cent is shown on the page ("How Claude picked these").
+- **MCP server:** the same tools are exposed over MCP, so Claude Desktop or Claude Code can
+  ask questions about my reading directly.
+- **Measured, not guessed:** model choice comes from a backtest on my real history; search
+  changes must report eval numbers before and after. Results and caveats are below.
+- **Production basics:** FastAPI, Postgres, Docker Compose, Caddy HTTPS on a custom domain,
+  Hardcover API sync, push notifications, and guardrails on public input (rate limit,
+  honeypot, owner approval).
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  HC[Hardcover app] -- sync --> API
+  V[Visitors] -- browse, suggest --> API[FastAPI app]
+  API <--> DB[(Postgres)]
+  API -- new book --> AG[Recommender agent<br/>Claude Sonnet 5.6]
+  AG -- tool calls --> T[Tools: my history,<br/>stats, catalog search]
+  T --> DB
+  T --> HC
+  MCP[MCP server] --> T
+  CD[Claude Desktop / Code] --> MCP
+  AG -- picks + trace --> DB
+  API -- push --> N[ntfy on my phone]
+```
+
+Design choices and the reasons for them are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Run it
 
@@ -187,10 +215,8 @@ uv run python evals/run_eval.py --k 5 --min-recall 0.6
 
 ## Baseline results
 
-Fill in after each change (this table is your interview story):
-
-| Version | recall@5 | p50 latency | notes |
-|---|---|---|---|
-| v1 baseline | see eval output | | token overlap |
+| Version | mean recall@5 | notes |
+|---|---|---|
+| v1 baseline | 0.857 | inverted index, token overlap |
 
 See `docs/LLMOPS.md` for the LLMOps plan and `docs/DECISIONS.md` for design choices.
