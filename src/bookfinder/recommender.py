@@ -14,7 +14,6 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable, Sequence
-from pathlib import Path
 from typing import Any, Literal, Protocol
 
 import anthropic
@@ -33,7 +32,12 @@ from bookfinder.library import (
 
 logger = logging.getLogger("bookfinder.recommender")
 
-PROMPT = (Path(__file__).resolve().parents[2] / "prompts" / "recommender_v1.txt").read_text()
+
+def load_prompt() -> str:
+    # Read when the agent runs, not at import, so a missing file can't stop the whole app.
+    return (settings.prompts_dir / "recommender_v1.txt").read_text()
+
+
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
@@ -174,7 +178,7 @@ def recommend(
     runner = client.beta.messages.tool_runner(
         model=model or settings.recommender_model,
         max_tokens=16000,
-        system=PROMPT,
+        system=load_prompt(),
         tools=tools,
         output_format=Picks,
         output_config={"effort": effort or settings.recommender_effort},

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import os
 from datetime import date
-from pathlib import Path
 from typing import Literal
 
 import httpx
@@ -19,10 +18,10 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel
 
+from bookfinder.config import settings
 from bookfinder.library import LoggedBook, Stats, compute_stats, filter_books, match_books
 
-PROMPTS = Path(__file__).resolve().parents[2] / "prompts"
-INSTRUCTIONS = (PROMPTS / "mcp_instructions_v1.txt").read_text()
+INSTRUCTIONS = (settings.prompts_dir / "mcp_instructions_v1.txt").read_text()
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
