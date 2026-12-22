@@ -123,6 +123,19 @@
   .next .caps { color: var(--muted); display: block; margin-bottom: 1.1rem; }
   .next .pill.caps { display: inline-flex; margin: 0; }
   #rec-shelf .row, #pick-shelf .row { min-height: 18rem; }
+  .trace { max-width: 46rem; margin: 1.6rem auto 0; padding: 0 1.25rem; }
+  .trace summary { cursor: pointer; text-align: center; color: var(--muted); list-style: none; }
+  .trace summary::-webkit-details-marker { display: none; }
+  .trace summary::after { content: " +"; }
+  .trace[open] summary::after { content: " –"; }
+  .trace .box { margin-top: 1rem; background: var(--card); border: 1px solid var(--line);
+    border-radius: 16px; padding: 1.1rem 1.3rem; }
+  .trace .stats { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 .9rem; padding: 0; list-style: none; }
+  .trace .stats li { border: 1px solid var(--line); border-radius: 999px; padding: .2rem .7rem; font-size: .82rem; }
+  .trace ol { margin: 0; padding-left: 1.3rem; display: grid; gap: .5rem; font-size: .92rem; }
+  .trace ol .what { font-weight: 600; }
+  .trace ol .found { color: var(--muted); }
+  .trace .dropped { margin: .9rem 0 0; font-size: .88rem; color: var(--muted); }
   .shelf-label { text-align: center; color: var(--muted); margin: 2.4rem 0 -1.6rem; }
 
   footer.site { text-align: center; color: var(--muted); font-size: .85rem; padding: 3.5rem 1rem 4rem; }
@@ -194,6 +207,14 @@
     <div class="shelf-label caps" id="pick-label">Picked for me by Claude, from my reading history</div>
     <div class="row" id="pick-row"></div>
     <div class="ledge"></div>
+    <details class="trace" id="pick-trace" hidden>
+      <summary class="caps">How Claude picked these</summary>
+      <div class="box">
+        <ul class="stats" id="trace-stats"></ul>
+        <ol id="trace-steps"></ol>
+        <p class="dropped" id="trace-dropped" hidden></p>
+      </div>
+    </details>
   </section>
   <section class="shelf" id="rec-shelf" aria-labelledby="rec-label" hidden>
     <div class="shelf-label caps" id="rec-label">Recommended by friends</div>
@@ -393,6 +414,41 @@ function render() {
     title: p.title, author: p.author,
     meta: p.reason + (p.suggested_by ? ` (suggested by ${p.suggested_by})` : ""),
   }, i)));
+  showTrace(data.pick_run);
+}
+
+// "How Claude picked these": every tool call the agent made, and what the run cost.
+const STEP_LABELS = {
+  reading_stats: "Looked at my reading stats",
+  reading_history: "Read my history",
+  search_my_books: "Checked whether I've read",
+  visitor_recommendations: "Read friends' suggestions",
+  search_catalog: "Searched the catalog for",
+};
+function showTrace(run) {
+  $("pick-trace").hidden = !run;
+  if (!run) return;
+  const when = new Date(run.run_at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const stats = [
+    // "claude-haiku-5-5" -> "Claude Haiku 5.5"
+    run.model.replace(/-(\d+)-(\d+)$/, " $1.$2").split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" "),
+    `${run.tool_calls} tool calls`,
+    `${(run.input_tokens + run.output_tokens).toLocaleString()} tokens`,
+    `${Math.round(run.seconds)} s`,
+    when,
+  ];
+  if (run.cost_usd != null) stats.splice(3, 0, `$${run.cost_usd.toFixed(3)}`);
+  $("trace-stats").replaceChildren(...stats.map((t) => el("li", null, t)));
+  $("trace-steps").replaceChildren(...run.steps.map((s) => {
+    const li = el("li");
+    const asked = ["search_my_books", "search_catalog"].includes(s.tool) ? ` “${s.asked}”`
+      : s.asked && !["overall stats", "all books", "friends' suggestions"].includes(s.asked) ? ` (${s.asked})` : "";
+    li.append(el("span", "what", (STEP_LABELS[s.tool] || s.tool) + asked), el("span", "found", ` → ${s.found}`));
+    return li;
+  }));
+  const dropped = run.dropped_already_read || [];
+  $("trace-dropped").hidden = dropped.length === 0;
+  $("trace-dropped").textContent = `Removed by the code check because I'd already read them: ${dropped.join(", ")}`;
 }
 
 function open(b) {

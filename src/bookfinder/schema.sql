@@ -57,3 +57,9 @@ CREATE TABLE IF NOT EXISTS picks (
     reason       TEXT NOT NULL,
     suggested_by TEXT
 );
+
+-- How the latest picks were made (tool steps, tokens, time), shown on the shelf.
+CREATE TABLE IF NOT EXISTS pick_runs (
+    run_at timestamptz PRIMARY KEY,
+    result jsonb NOT NULL
+);

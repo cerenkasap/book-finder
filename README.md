@@ -113,7 +113,7 @@ Restart Claude Desktop and the tools appear under the 🔨 icon.
 
 ## Picks from Claude (recommender agent)
 
-Every 7 days (or from the ⋯ menu, "Get new picks from Claude") an agent reads your log and
+After you log a new book (at most once a day; or from the ⋯ menu, "Get new picks from Claude") an agent reads your log and
 puts 5 books on the shelf under *Picked for me by Claude*, each with a one-line reason you
 see on hover. Your phone gets an ntfy push with the list.
 
@@ -125,6 +125,11 @@ library tools as the MCP server, plus a Hardcover catalog search:
 3. `search_my_books` and `visitor_recommendations` to skip what you've read and weigh friends' picks.
 4. It returns typed JSON (`Picks`); code then drops anything already in your log, so a
    repeat can never reach the shelf even if the model slips.
+
+Under the picks, **How Claude picked these** opens the latest run: every tool call with
+what it searched and found, the books the code check removed, and the model, tokens,
+seconds and cost (set `BOOKFINDER_RECOMMENDER_PRICE_IN`/`_OUT` to show cost). It lists
+counts and titles only, never your private notes.
 
 The prompt lives in `prompts/recommender_v1.txt`. To turn it on, set `ANTHROPIC_API_KEY` in
 `.env` (on your own computer you can use `ant auth login` instead, ant CLI:

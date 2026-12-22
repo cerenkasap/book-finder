@@ -7,7 +7,7 @@ import os
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
 from typing import Annotated, Any
@@ -28,7 +28,7 @@ from bookfinder.hardcover import (
 )
 from bookfinder.library import LoggedBook
 from bookfinder.notify import push
-from bookfinder.picks import InMemoryPickStore, PickStore, PostgresPickStore
+from bookfinder.picks import InMemoryPickStore, PickStore, PostgresPickStore, SavedPicks
 from bookfinder.reading_log import (
     FinishedBook,
     FinishedBookIn,
@@ -36,7 +36,7 @@ from bookfinder.reading_log import (
     PostgresReadingLog,
     ReadingLog,
 )
-from bookfinder.recommender import Pick, RunResult, recommend
+from bookfinder.recommender import Pick, RunResult, Step, recommend
 from bookfinder.search import Book, SearchIndex, load_books
 from bookfinder.suggestions import (
     InMemorySuggestionStore,
@@ -135,7 +135,7 @@ def run_recommender(state: Any) -> RunResult:
         for s in state.suggestions.by_status(status, limit=50)
     ]
     result = recommend(state.anthropic, books, friends, state.hardcover)
-    state.picks.replace(result.picks)
+    state.picks.replace(result.picks, result)
     logger.info(
         "recommender picks=%d dropped=%d tool_calls=%d tokens_in=%d tokens_out=%d",
         len(result.picks), len(result.dropped_already_read), result.tool_calls,
@@ -146,12 +146,23 @@ def run_recommender(state: Any) -> RunResult:
     return result
 
 
-async def recommend_forever(state: Any, days: int) -> None:
-    """Run when the last picks are older than `days`; check again every hour."""
+def picks_due(
+    saved: SavedPicks | None, books: list[FinishedBook], now: datetime, min_days: int
+) -> bool:
+    """New picks only after a newly logged book, so a quiet month costs nothing."""
+    if not books:
+        return False
+    if saved is None:
+        return True
+    newest = max(b.created_at for b in books)
+    return newest > saved.run_at and now - saved.run_at >= timedelta(days=min_days)
+
+
+async def recommend_forever(state: Any, min_days: int) -> None:
+    """Check every hour whether a new book has been logged since the last picks."""
     while True:
-        saved = state.picks.latest()
-        due = saved is None or (datetime.now(UTC) - saved.run_at).days >= days
-        if due and state.reading_log.recent(1):
+        books = state.reading_log.recent(1000)
+        if picks_due(state.picks.latest(), books, datetime.now(UTC), min_days):
             try:
                 await asyncio.to_thread(run_recommender, state)
             except Exception:
@@ -183,8 +194,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             sync_forever(app.state.hardcover, app.state.reading_log, app.state.sync_status, auto)
         )
     rec_task = None
-    if app.state.anthropic and settings.recommend_every_days:
-        rec_task = asyncio.create_task(recommend_forever(app.state, settings.recommend_every_days))
+    if app.state.anthropic and settings.recommend_min_days is not None:
+        rec_task = asyncio.create_task(recommend_forever(app.state, settings.recommend_min_days))
     yield
     for t in (task, rec_task):
         if t:
@@ -312,10 +323,41 @@ class PublicSuggestion(BaseModel):
     suggested_by: str | None
 
 
+class PickRun(BaseModel):
+    """How the latest picks were made: shown on the shelf as "How Claude picked these"."""
+
+    run_at: str
+    model: str
+    seconds: float
+    tool_calls: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float | None  # None when prices aren't configured
+    steps: list[Step]
+    dropped_already_read: list[str]
+
+
+def pick_run(saved: SavedPicks) -> PickRun | None:
+    run = saved.run
+    if run is None:
+        return None
+    p_in, p_out = settings.recommender_price_in, settings.recommender_price_out
+    cost = None
+    if p_in is not None and p_out is not None:
+        cost = round((run.input_tokens * p_in + run.output_tokens * p_out) / 1e6, 4)
+    return PickRun(
+        run_at=saved.run_at.isoformat(), model=run.model, seconds=run.seconds,
+        tool_calls=run.tool_calls, input_tokens=run.input_tokens,
+        output_tokens=run.output_tokens, cost_usd=cost, steps=run.steps,
+        dropped_already_read=run.dropped_already_read,
+    )  # fmt: skip
+
+
 class ShelfResponse(BaseModel):
     owner: str
     title: str
     picks: list[Pick] = []  # the recommender agent's latest picks
+    pick_run: PickRun | None = None
     books: list[PublicBook]
     genres: list[str]
     suggestions: list[PublicSuggestion]
@@ -349,6 +391,7 @@ def build_shelf(
     log: ReadingLog, suggestions: SuggestionStore, picks: PickStore | None = None
 ) -> ShelfResponse:
     books = log.recent(1000)
+    saved = picks.latest() if picks else None
     counts: dict[str, int] = {}
     for b in books:
         for g in b.genres:
@@ -374,7 +417,8 @@ def build_shelf(
             PublicSuggestion(title=s.title, author=s.author, suggested_by=s.suggested_by)
             for s in suggestions.by_status("approved", limit=50)
         ],
-        picks=(saved.picks if picks and (saved := picks.latest()) else []),
+        picks=saved.picks if saved else [],
+        pick_run=pick_run(saved) if saved else None,
     )
 
 

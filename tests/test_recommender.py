@@ -82,6 +82,11 @@ def test_agent_runs_tools_and_drops_books_already_read() -> None:
     assert result.dropped_already_read == ["Piranesi (Special Edition)"]
     assert result.tool_calls == 2 and catalog.queries == ["quiet novels about memory"]
     assert (result.input_tokens, result.output_tokens) == (2000, 400)
+    assert result.model == "claude-opus-5-6"
+    assert [(s.tool, s.asked, s.found) for s in result.steps] == [
+        ("reading_stats", "overall stats", "2 books; top genres: Fantasy, Literary Fiction"),
+        ("search_catalog", "quiet novels about memory", "1 found: Klara and the Sun"),
+    ]
 
     first, second = requests
     assert first["body"]["model"] == "claude-opus-5-6"
@@ -136,6 +141,8 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
     monkeypatch.setattr(settings, "database_url", None)
     monkeypatch.setattr(settings, "api_key", "secret")
     monkeypatch.setattr(settings, "ntfy_topic", None)
+    monkeypatch.setattr(settings, "recommender_price_in", 4.0)
+    monkeypatch.setattr(settings, "recommender_price_out", 20.0)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     key = {"X-API-Key": "secret"}
     with TestClient(app) as client:
@@ -146,6 +153,35 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
         assert client.post("/recommend").status_code == 401  # needs the key
         res = client.post("/recommend", headers=key)
         assert res.status_code == 200, res.text
-        picks = client.get("/api/shelf").json()["picks"]
+        shelf = client.get("/api/shelf").json()
+        picks = shelf["picks"]
+        run = shelf["pick_run"]
+        assert run["model"] == "claude-opus-5-6" and run["tool_calls"] == len(run["steps"])
+        assert run["cost_usd"] == 0.016  # (2000 * $4 + 400 * $20) per million tokens
+        assert run["dropped_already_read"] == ["Piranesi (Special Edition)"]
         assert [p["title"] for p in picks] == ["Klara and the Sun", "Jonathan Strange & Mr Norrell"]
         assert picks[0]["reason"].startswith("Same quiet ache")
+
+
+def test_picks_run_only_after_a_new_book() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from bookfinder.main import picks_due
+    from bookfinder.picks import SavedPicks
+    from bookfinder.reading_log import FinishedBook
+
+    now = datetime(2026, 12, 22, 12, tzinfo=UTC)
+
+    def book(logged: datetime) -> FinishedBook:
+        return FinishedBook(
+            id=1, title="Dune", author="Frank Herbert", finished_on=logged.date(), created_at=logged
+        )
+
+    saved = SavedPicks(run_at=now - timedelta(days=3), picks=[])
+    old, new = book(now - timedelta(days=10)), book(now - timedelta(hours=2))
+    assert not picks_due(saved, [], now, 1)  # empty log
+    assert picks_due(None, [old], now, 1)  # first run
+    assert not picks_due(saved, [old], now, 1)  # nothing new: no run, no cost
+    assert picks_due(saved, [old, new], now, 1)  # a new book since the last picks
+    recent = SavedPicks(run_at=now - timedelta(hours=5), picks=[])
+    assert not picks_due(recent, [book(now - timedelta(hours=1))], now, 1)  # wait a day
