@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -30,6 +31,14 @@ class Settings(BaseSettings):
     # ntfy topic for phone pushes (new book suggestions). Unset = no pushes.
     ntfy_topic: str | None = None
     ntfy_server: str = "https://ntfy.sh"
+
+    # Recommender agent (Claude). Runs only when ANTHROPIC_API_KEY is set in the env.
+    recommender_model: str = "claude-opus-5-6"
+    recommender_effort: Literal["low", "medium", "high", "xhigh", "max"] = (
+        "medium"  # low | medium | high: more effort = more tool calls
+    )
+    recommendations: int = 5  # picks per run
+    recommend_every_days: int | None = 7  # unset = only when you press the button
 
 
 settings = Settings()

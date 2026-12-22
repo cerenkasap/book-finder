@@ -90,3 +90,19 @@ def test_spine_color_kept_until_cover_changes(log: PostgresReadingLog) -> None:
     assert log.recent()[0].spine_color == "#c87828"  # same cover: keep it
     log.upsert_synced(book.model_copy(update={"cover_url": "https://img.test/b.jpg"}))
     assert log.recent()[0].spine_color is None  # new cover: work it out again
+
+
+def test_pick_store_replaces_the_list(log: PostgresReadingLog) -> None:
+    from bookfinder.picks import PostgresPickStore
+    from bookfinder.recommender import Pick
+
+    store = PostgresPickStore(URL or "")
+    store.replace([Pick(title="Old", author="A", reason="r")])
+    store.replace(
+        [Pick(title="Dune", author="Frank Herbert", reason="sand", suggested_by="Deniz"),
+         Pick(title="Circe", author="Madeline Miller", reason="myth")]
+    )  # fmt: skip
+    saved = store.latest()
+    assert saved is not None
+    assert [p.title for p in saved.picks] == ["Dune", "Circe"]
+    assert saved.picks[0].suggested_by == "Deniz"

@@ -46,3 +46,14 @@ CREATE TABLE IF NOT EXISTS suggestions (
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS suggestions_status ON suggestions (status, created_at DESC);
+
+-- The recommender agent's latest picks (replaced on every run).
+CREATE TABLE IF NOT EXISTS picks (
+    id           BIGSERIAL PRIMARY KEY,
+    run_at       TIMESTAMPTZ NOT NULL,
+    position     INT NOT NULL,
+    title        TEXT NOT NULL,
+    author       TEXT NOT NULL,
+    reason       TEXT NOT NULL,
+    suggested_by TEXT
+);

@@ -54,3 +54,15 @@ Write one short entry per decision: what, why, what breaks at scale.
   (streamable HTTP) MCP endpoint would need OAuth for Claude's connectors; worth it only if
   more people use it. Tools are small and typed (structured output), read-only ones are
   annotated, and writes only happen when asked. The same tools will back the recommender agent.
+- **Recommender agent on the Messages API tool runner, inside the app.** The tools are my
+  own Python functions over the reading log, so the SDK's tool runner is the least code:
+  no separate service, no sandbox to pay for, and it reuses the MCP server's library code.
+  Managed Agents would make sense if the agent needed files or long sessions. Opus 5.6 at
+  medium effort, with server-side fallbacks on so a refusal still returns picks.
+- **The model picks, code guarantees.** Structured output (`Picks`) gives typed results,
+  and a set lookup removes anything already read (O(books + picks)). The run records how
+  many it removed, which is an eval metric: a good prompt keeps it at 0.
+- **Backtest eval instead of a hand-made gold set.** My own future reading is the label:
+  hide the last N books and measure title and author hit rate. Small and noisy, so it's
+  averaged over several runs and reported, not used as a CI gate (it costs money).
+

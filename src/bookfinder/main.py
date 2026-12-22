@@ -3,14 +3,16 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
+import os
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from html import escape
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
+import anthropic
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
@@ -24,7 +26,9 @@ from bookfinder.hardcover import (
     ping_heartbeat,
     sync,
 )
+from bookfinder.library import LoggedBook
 from bookfinder.notify import push
+from bookfinder.picks import InMemoryPickStore, PickStore, PostgresPickStore
 from bookfinder.reading_log import (
     FinishedBook,
     FinishedBookIn,
@@ -32,6 +36,7 @@ from bookfinder.reading_log import (
     PostgresReadingLog,
     ReadingLog,
 )
+from bookfinder.recommender import Pick, RunResult, recommend
 from bookfinder.search import Book, SearchIndex, load_books
 from bookfinder.suggestions import (
     InMemorySuggestionStore,
@@ -118,6 +123,42 @@ async def sync_forever(
         await asyncio.sleep(minutes * 60)
 
 
+def run_recommender(state: Any) -> RunResult:
+    """One agent run over the current log; saves the picks and pings your phone."""
+    books = [
+        LoggedBook.model_validate(b.model_dump() | {"finished_on": b.finished_on.isoformat()})
+        for b in state.reading_log.recent(1000)
+    ]
+    friends = [
+        {"title": s.title, "author": s.author, "suggested_by": s.suggested_by, "why": s.message}
+        for status in ("approved", "pending")
+        for s in state.suggestions.by_status(status, limit=50)
+    ]
+    result = recommend(state.anthropic, books, friends, state.hardcover)
+    state.picks.replace(result.picks)
+    logger.info(
+        "recommender picks=%d dropped=%d tool_calls=%d tokens_in=%d tokens_out=%d",
+        len(result.picks), len(result.dropped_already_read), result.tool_calls,
+        result.input_tokens, result.output_tokens,
+    )  # fmt: skip
+    if result.picks:
+        push("New picks for you 📚", "\n".join(f"{p.title} by {p.author}" for p in result.picks))
+    return result
+
+
+async def recommend_forever(state: Any, days: int) -> None:
+    """Run when the last picks are older than `days`; check again every hour."""
+    while True:
+        saved = state.picks.latest()
+        due = saved is None or (datetime.now(UTC) - saved.run_at).days >= days
+        if due and state.reading_log.recent(1):
+            try:
+                await asyncio.to_thread(run_recommender, state)
+            except Exception:
+                logger.exception("recommender failed")
+        await asyncio.sleep(3600)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.index = SearchIndex(load_books(settings.data_path))
@@ -128,6 +169,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         else InMemorySuggestionStore()
     )
     app.state.suggest_limiter = RateLimiter(limit=5, window=3600)
+    app.state.picks = (
+        PostgresPickStore(settings.database_url) if settings.database_url else InMemoryPickStore()
+    )
+    # The SDK reads ANTHROPIC_API_KEY itself; without it the recommender stays off.
+    app.state.anthropic = anthropic.Anthropic() if os.environ.get("ANTHROPIC_API_KEY") else None
     app.state.hardcover = make_hardcover_client()
     auto = settings.hardcover_sync_minutes if app.state.hardcover else None
     app.state.sync_status = SyncStatus(enabled=app.state.hardcover is not None, auto_minutes=auto)
@@ -136,9 +182,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         task = asyncio.create_task(
             sync_forever(app.state.hardcover, app.state.reading_log, app.state.sync_status, auto)
         )
+    rec_task = None
+    if app.state.anthropic and settings.recommend_every_days:
+        rec_task = asyncio.create_task(recommend_forever(app.state, settings.recommend_every_days))
     yield
-    if task:
-        task.cancel()
+    for t in (task, rec_task):
+        if t:
+            t.cancel()
 
 
 app = FastAPI(title="Book Finder", version="0.1.0", lifespan=lifespan)
@@ -259,6 +309,7 @@ class PublicSuggestion(BaseModel):
 class ShelfResponse(BaseModel):
     owner: str
     title: str
+    picks: list[Pick] = []  # the recommender agent's latest picks
     books: list[PublicBook]
     genres: list[str]
     suggestions: list[PublicSuggestion]
@@ -288,7 +339,9 @@ def get_suggestions(request: Request) -> SuggestionStore:
 SuggestionsDep = Annotated[SuggestionStore, Depends(get_suggestions)]
 
 
-def build_shelf(log: ReadingLog, suggestions: SuggestionStore) -> ShelfResponse:
+def build_shelf(
+    log: ReadingLog, suggestions: SuggestionStore, picks: PickStore | None = None
+) -> ShelfResponse:
     books = log.recent(1000)
     counts: dict[str, int] = {}
     for b in books:
@@ -315,12 +368,28 @@ def build_shelf(log: ReadingLog, suggestions: SuggestionStore) -> ShelfResponse:
             PublicSuggestion(title=s.title, author=s.author, suggested_by=s.suggested_by)
             for s in suggestions.by_status("approved", limit=50)
         ],
+        picks=(saved.picks if picks and (saved := picks.latest()) else []),
     )
 
 
 @app.get("/api/shelf", response_model=ShelfResponse, dependencies=[Depends(require_public_shelf)])
-def shelf_data(log: LogDep, suggestions: SuggestionsDep) -> ShelfResponse:
-    return build_shelf(log, suggestions)
+def shelf_data(log: LogDep, suggestions: SuggestionsDep, request: Request) -> ShelfResponse:
+    return build_shelf(log, suggestions, request.app.state.picks)
+
+
+@app.post("/recommend", response_model=RunResult, dependencies=[Depends(require_api_key)])
+def recommend_now(request: Request) -> RunResult:
+    """Run the recommender agent now (it also runs on its own every few days)."""
+    if request.app.state.anthropic is None:
+        raise HTTPException(status_code=503, detail="Set ANTHROPIC_API_KEY to enable picks")
+    try:
+        return run_recommender(request.app.state)
+    except anthropic.APIStatusError as exc:
+        raise HTTPException(status_code=502, detail=f"Claude API error: {exc.message}") from exc
+    except anthropic.APIConnectionError as exc:
+        raise HTTPException(status_code=502, detail="Couldn't reach the Claude API") from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.get(

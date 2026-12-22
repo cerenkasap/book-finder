@@ -108,6 +108,31 @@ Read-only tools are marked as such, so clients can run them without asking each 
 Restart Claude Desktop and the tools appear under the 🔨 icon.
 **Claude Code:** `claude mcp add book-finder -e BOOKFINDER_MCP_URL=... -e BOOKFINDER_API_KEY=... -- uv --directory /path/to/book-finder run bookfinder-mcp`
 
+## Picks from Claude (recommender agent)
+
+Every 7 days (or from the ⋯ menu, "Get new picks from Claude") an agent reads your log and
+puts 5 books on the shelf under *Picked for me by Claude*, each with a one-line reason you
+see on hover. Your phone gets an ntfy push with the list.
+
+How it works: Claude Opus 5.6 runs a tool loop (Anthropic SDK tool runner) over the same
+library tools as the MCP server, plus a Hardcover catalog search:
+
+1. `reading_stats` and `reading_history` to see what you read, rate highly and note.
+2. It forms 2–3 taste hypotheses, then `search_catalog` for candidates.
+3. `search_my_books` and `visitor_recommendations` to skip what you've read and weigh friends' picks.
+4. It returns typed JSON (`Picks`); code then drops anything already in your log, so a
+   repeat can never reach the shelf even if the model slips.
+
+The prompt lives in `prompts/recommender_v1.txt`. To turn it on, set `ANTHROPIC_API_KEY` in
+`.env` (on your own computer you can use `ant auth login` instead, ant CLI:
+https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart). Opus 5.6 needs
+your Claude Console organization to use 30-day data retention.
+
+**Eval (backtest):** `evals/run_recs_eval.py` hides your last 10 books, asks the agent to
+recommend from the books before them, and reports how many picks match the hidden books by
+title and by author, how many repeats the code had to drop, and tokens per run. It calls
+the Claude API, so it costs money and isn't part of CI.
+
 ## Deploy (Oracle Cloud Always Free)
 
 On a fresh Ubuntu 24.04 VM (Ampere A1, 2 OCPU / 12 GB), after allowing TCP 80 and 443
