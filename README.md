@@ -70,6 +70,44 @@ Carol: the spine shelf, hover cards, typed greeting and "What should I read next
 come from there. Thank you, Carol! This is an independent implementation with its own code
 and styling.
 
+## Ask Claude about your library (MCP server)
+
+`bookfinder-mcp` turns your reading log into tools that Claude can call, so you can ask
+things like *"What did I read in 2025?"*, *"Have I read anything by Ishiguro?"* or
+*"I just finished Dune, log it with 4 stars"*. It runs on your computer and talks to your
+deployed book-finder with your API key, so it always sees live data.
+
+| Tool | What it does |
+| --- | --- |
+| `reading_history` | Finished books, newest first, by year or genre |
+| `reading_stats` | Books per year, favourite genres and authors, average rating |
+| `search_my_books` | Check whether you've read something (title, author, genre, notes) |
+| `log_finished_book` | Add a book you just finished |
+| `visitor_recommendations` | Books visitors recommended on your public shelf |
+| `review_recommendation` | Approve one (it shows on the shelf) or dismiss it |
+
+Read-only tools are marked as such, so clients can run them without asking each time.
+
+**Claude Desktop:** Settings → Developer → Edit Config, then add (use your own path, URL and key):
+
+```json
+{
+  "mcpServers": {
+    "book-finder": {
+      "command": "uv",
+      "args": ["--directory", "/Users/you/book-finder", "run", "bookfinder-mcp"],
+      "env": {
+        "BOOKFINDER_MCP_URL": "https://<your-ip>.sslip.io",
+        "BOOKFINDER_API_KEY": "<the key from the server's .env>"
+      }
+    }
+  }
+}
+```
+
+Restart Claude Desktop and the tools appear under the 🔨 icon.
+**Claude Code:** `claude mcp add book-finder -e BOOKFINDER_MCP_URL=... -e BOOKFINDER_API_KEY=... -- uv --directory /path/to/book-finder run bookfinder-mcp`
+
 ## Deploy (Oracle Cloud Always Free)
 
 On a fresh Ubuntu 24.04 VM (Ampere A1, 2 OCPU / 12 GB), after allowing TCP 80 and 443
