@@ -117,7 +117,7 @@ After you log a new book (at most once a day; or from the ⋯ menu, "Get new pic
 puts 5 books on the shelf under *Picked for me by Claude*, each with a one-line reason you
 see on hover. Your phone gets an ntfy push with the list.
 
-How it works: Claude Opus 5.6 runs a tool loop (Anthropic SDK tool runner) over the same
+How it works: Claude Sonnet 5.6 runs a tool loop (Anthropic SDK tool runner) over the same
 library tools as the MCP server, plus a Hardcover catalog search:
 
 1. `reading_stats` and `reading_history` to see what you read, rate highly and note.
@@ -133,8 +133,9 @@ counts and titles only, never your private notes.
 
 The prompt lives in `prompts/recommender_v1.txt`. To turn it on, set `ANTHROPIC_API_KEY` in
 `.env` (on your own computer you can use `ant auth login` instead, ant CLI:
-https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart). Opus 5.6 needs
-your Claude Console organization to use 30-day data retention.
+https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart). The model is one
+setting, `BOOKFINDER_RECOMMENDER_MODEL`; the backtest below compares models on your own
+history. (Opus 5.6 needs your Claude Console organization to use 30-day data retention.)
 
 **Eval (backtest):** `evals/run_recs_eval.py` hides your last 10 books, asks the agent to
 recommend from the books before them, and reports how many picks match the hidden books by

@@ -57,8 +57,12 @@ Write one short entry per decision: what, why, what breaks at scale.
 - **Recommender agent on the Messages API tool runner, inside the app.** The tools are my
   own Python functions over the reading log, so the SDK's tool runner is the least code:
   no separate service, no sandbox to pay for, and it reuses the MCP server's library code.
-  Managed Agents would make sense if the agent needed files or long sessions. Opus 5.6 at
+  Managed Agents would make sense if the agent needed files or long sessions. Sonnet 5.6 at
   medium effort, with server-side fallbacks on so a refusal still returns picks.
+- **Sonnet 5.6 by default, not Opus.** Picks run after every new book, so freshness
+  matters more than squeezing out the best possible list, and Sonnet costs half as much
+  per token. The backtest eval (Sonnet vs Opus on my own history) decides whether Opus
+  earns its price; the model is one env setting.
 - **The model picks, code guarantees.** Structured output (`Picks`) gives typed results,
   and a set lookup removes anything already read (O(books + picks)). The run records how
   many it removed, which is an eval metric: a good prompt keeps it at 0.

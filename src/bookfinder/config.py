@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     ntfy_server: str = "https://ntfy.sh"
 
     # Recommender agent (Claude). Runs only when ANTHROPIC_API_KEY is set in the env.
-    recommender_model: str = "claude-opus-5-6"
+    recommender_model: str = "claude-sonnet-5-6"
     recommender_effort: Literal["low", "medium", "high", "xhigh", "max"] = (
         "medium"  # low | medium | high: more effort = more tool calls
     )
