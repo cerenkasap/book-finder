@@ -23,6 +23,7 @@ services:
       BOOKFINDER_DOMAIN: ${BOOKFINDER_DOMAIN:?set BOOKFINDER_DOMAIN in .env}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/sites:/etc/caddy/sites:ro
       - caddy_data:/data
     depends_on:
       - api
