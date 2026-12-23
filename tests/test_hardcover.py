@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
@@ -141,6 +141,30 @@ def test_sync_pages_and_is_incremental(monkeypatch: pytest.MonkeyPatch) -> None:
     # full=True ignores the cursor and re-reads everything.
     everything = sync(fake.client(), log, full=True)
     assert (everything.fetched, everything.created, everything.updated) == (5, 0, 5)
+
+
+def test_books_synced_before_genres_get_them_once() -> None:
+    """Old rows were synced without genres; the next sync re-reads everything once."""
+    log = InMemoryReadingLog()
+    fake = FakeHardcover([user_book(1, "2026-12-01T00:00:00Z")])
+    log.upsert_synced(to_finished_book({**fake.rows[0], "book": {**fake.rows[0]["book"],
+                                                                  "genres": []}}))  # fmt: skip
+    log.set_cursor("hardcover", datetime(2026, 12, 2, tzinfo=UTC))  # an old, up-to-date sync
+    assert log.recent()[0].genres == []
+
+    first = sync(fake.client(), log)
+    assert first.updated == 1  # re-read despite the cursor
+    assert log.recent()[0].genres == ["Fiction", "Science Fiction", "Literary"]
+
+    fake.requests.clear()
+    assert sync(fake.client(), log).fetched == 0  # only once: back to incremental
+
+
+def test_genres_accept_the_whole_tags_object() -> None:
+    row = user_book(1, "2026-12-01T00:00:00Z")
+    row["book"]["genres"] = {"Genre": [{"tag": "Thriller"}], "Mood": [{"tag": "tense"}]}
+    book = to_finished_book(row)
+    assert book is not None and book.genres == ["Thriller"]
 
 
 def test_sync_adopts_a_book_logged_by_hand() -> None:

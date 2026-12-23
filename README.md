@@ -64,7 +64,7 @@ The reasons behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
 | Model choice | Sonnet 5.6 costs **$0.15 a run, Opus 5.6 $0.28** | Sonnet ships on cost. The backtest was too small to show which one recommends better: neither predicted a title I read next |
 | Search recall@5 | **0.857**, and CI fails below 0.6 | A regression check: 7 queries over a 10-book sample |
 | Running cost | about **$0.50 a month** in model calls | Estimate from my 2026 reading pace; hosting is on a free tier |
-| Tests | **64**, plus lint and type checks, on every PR | Agent tests use scripted model replies, so CI costs nothing |
+| Tests | **66**, plus lint and type checks, on every PR | Agent tests use scripted model replies, so CI costs nothing |
 
 Full numbers, caveats and next steps are in [docs/EVALS.md](docs/EVALS.md).
 
