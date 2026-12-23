@@ -2,3 +2,6 @@
 	encode gzip
 	reverse_proxy api:8000
 }
+
+# Other projects on this server add their own site file here.
+import /etc/caddy/sites/*.caddy
