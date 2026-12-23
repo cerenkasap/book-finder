@@ -98,3 +98,10 @@ Write one short entry per decision: what, why, what breaks at scale.
   row (3 of 5 in one live run). v2 tells Claude to avoid them, and the code removes any that
   slip through, the same "model suggests, code checks" pattern as for books already read.
   Two rows now mean two independent sources, which is also easier to evaluate.
+
+- **Defence in depth against prompt injection.** Visitors and catalog blurbs are untrusted
+  text. Rather than trusting one layer, the agent gets less of it (titles only, no names
+  or notes), the prompt calls it data, code drops unsafe picks, and the page renders text
+  only. The prompt layer is the weakest, so the code check is what the tests lean on. A
+  paid red-team eval measures how often the model is fooled, separately from whether the
+  attack reaches the page.

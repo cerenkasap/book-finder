@@ -450,10 +450,12 @@ function showTrace(run) {
     return li;
   }));
   const dropped = run.dropped_already_read || [], friends = run.dropped_friend_picks || [];
-  $("trace-dropped").hidden = dropped.length + friends.length === 0;
+  const unsafe = run.dropped_unsafe || [];
+  $("trace-dropped").hidden = dropped.length + friends.length + unsafe.length === 0;
   $("trace-dropped").textContent = [
     dropped.length && `Removed by the code check because I'd already read them: ${dropped.join(", ")}.`,
     friends.length && `Removed because a friend already recommended them: ${friends.join(", ")}.`,
+    unsafe.length && `Removed by the safety check (links or oversized text): ${unsafe.length}.`,
   ].filter(Boolean).join(" ");
 }
 
