@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from bookfinder.agent.recommender import Pick, Step
+from bookfinder.agent.recommender import Pick, Request, Step
 from bookfinder.config import settings
 from bookfinder.library import normalize_title
+from bookfinder.metrics import estimate_cost
 from bookfinder.storage.feedback import FeedbackStore, FeedbackSummary
 from bookfinder.storage.picks import PickStore, SavedPicks
 from bookfinder.storage.reading_log import FinishedBook, ReadingLog
@@ -50,7 +51,10 @@ class PickRun(BaseModel):
     input_tokens: int
     output_tokens: int
     cost_usd: float | None  # None when prices aren't configured
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
     steps: list[Step]
+    requests: list[Request] = []  # tokens and time of each request, for profiling
     dropped_already_read: list[str]
     dropped_friend_picks: list[str] = []
     dropped_unsafe: list[str] = []
@@ -74,11 +78,19 @@ def pick_run(saved: SavedPicks) -> PickRun | None:
     p_in, p_out = settings.recommender_price_in, settings.recommender_price_out
     cost = None
     if p_in is not None and p_out is not None:
-        cost = round((run.input_tokens * p_in + run.output_tokens * p_out) / 1e6, 4)
+        cost = estimate_cost(
+            run.input_tokens, run.output_tokens, p_in, p_out,
+            cache_read_tokens=run.cache_read_tokens,
+            cache_write_tokens=run.cache_write_tokens,
+            cache_read_price_per_million=settings.recommender_price_cache_read,
+            cache_write_price_per_million=settings.recommender_price_cache_write,
+        )  # fmt: skip
     return PickRun(
         run_at=saved.run_at.isoformat(), model=run.model, seconds=run.seconds,
         tool_calls=run.tool_calls, input_tokens=run.input_tokens,
-        output_tokens=run.output_tokens, cost_usd=cost, steps=run.steps,
+        output_tokens=run.output_tokens, cost_usd=None if cost is None else round(cost, 4),
+        cache_read_tokens=run.cache_read_tokens, cache_write_tokens=run.cache_write_tokens,
+        steps=run.steps, requests=run.requests,
         dropped_already_read=run.dropped_already_read,
         dropped_friend_picks=run.dropped_friend_picks,
         dropped_unsafe=run.dropped_unsafe,

@@ -128,6 +128,13 @@ Write one short entry per decision: what, why, what breaks at scale.
   table because each run replaces the picks, and a vote only counts for a current pick, so
   every vote ties to a real run and model. The public page shows counts only.
 
+- **Prompt caching on the agent's loop.** Every request reads the whole conversation again,
+  so most input is text Claude has just read. One setting marks it for reuse: repeats cost 5%
+  of the normal price on Sonnet 5.6, new text 25% more. That pays off from the second request.
+  The trace keeps normal, cached and stored tokens apart, because each has its own price, and
+  shows no cost rather than a wrong one if a price is missing. It also saves the tokens and
+  time of each request, so the next profile is measured, not estimated.
+
 - **Ragas for one question, plain code for the rest.** Most Ragas metrics need a reference
   answer (the right tool calls, the right documents), and a recommendation has none.
   Faithfulness fits, because each reason makes claims my log can prove or disprove. Rules a

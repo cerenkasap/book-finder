@@ -9,7 +9,8 @@ over the limit. Runs are saved to evals/runs/, so scoring them again costs nothi
     ant auth login   # or set ANTHROPIC_API_KEY
     BOOKFINDER_API_KEY=... uv run python evals/run_recs_eval.py \
         --api https://books.cerenkasap.ca --prompts recommender_v3 recommender_v4 \
-        --price-in ... --price-out ... --max-cost 1.50
+        --price-in ... --price-out ... --price-cache-read ... --price-cache-write ... \
+        --max-cost 1.30
 
 Prices are dollars per million tokens and are never hardcoded here.
 """
@@ -37,6 +38,7 @@ from bookfinder.agent.recommender import Catalog, recommend  # noqa: E402
 from bookfinder.config import settings  # noqa: E402
 from bookfinder.integrations.hardcover import CatalogBook, HardcoverClient  # noqa: E402
 from bookfinder.library import LoggedBook  # noqa: E402
+from bookfinder.metrics import estimate_cost  # noqa: E402
 from recs_metrics import score_run, windows  # noqa: E402
 
 MAX_ERRORS = 2  # a failed run still costs money we can't see, so give up early
@@ -89,7 +91,13 @@ def run_once(
     scores = score_run(
         result.picks, history, hidden, catalog.searches, len(result.dropped_already_read), args.n
     )
-    cost = (result.input_tokens * args.price_in + result.output_tokens * args.price_out) / 1e6
+    cost = estimate_cost(
+        result.input_tokens, result.output_tokens, args.price_in, args.price_out,
+        cache_read_tokens=result.cache_read_tokens, cache_write_tokens=result.cache_write_tokens,
+        cache_read_price_per_million=args.price_cache_read,
+        cache_write_price_per_million=args.price_cache_write,
+    )  # fmt: skip
+    assert cost is not None  # all four prices are required, so the cost is always known
     return {
         "prompt": prompt,
         "model": result.model,
@@ -157,6 +165,8 @@ def main() -> int:
     )
     parser.add_argument("--price-in", type=float, required=True, help="$ per million input tokens")
     parser.add_argument("--price-out", type=float, required=True, help="$ per million output")
+    parser.add_argument("--price-cache-read", type=float, required=True, help="$ per million")
+    parser.add_argument("--price-cache-write", type=float, required=True, help="$ per million")
     parser.add_argument("--max-cost", type=float, required=True, help="stop before this many $")
     parser.add_argument("--out", type=Path, help="default: evals/runs/<time>.jsonl")
     args = parser.parse_args()

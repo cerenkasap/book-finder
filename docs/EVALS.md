@@ -18,8 +18,8 @@ are the expensive part, so each one is saved, and scoring it again is free. A sp
 limit is required. `evals/judge_reasons.py` then grades the saved reasons.
 
 **Status: v4 of the prompt is written but not measured yet, so v3 is still live.** The first
-paid comparison (8 runs of Sonnet 5.6 plus the judge) should cost about $1 to $1.30, from
-the $0.11 to $0.15 a run seen so far.
+paid comparison is 8 runs of Sonnet 5.6 plus the judge. At the $0.11 to $0.15 a run seen
+before prompt caching that is about $1 to $1.30, and caching should bring it under $1.
 
 ### Where Ragas fits, and where it doesn't
 

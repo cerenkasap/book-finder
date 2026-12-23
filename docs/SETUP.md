@@ -108,7 +108,8 @@ library tools as the MCP server, plus a Hardcover catalog search:
 
 Under the picks, **How Claude picked these** opens the latest run: every tool call with
 what it searched and found, the books the code check removed, and the model, tokens,
-seconds and cost (set `BOOKFINDER_RECOMMENDER_PRICE_IN`/`_OUT` to show cost). It lists
+seconds and cost (set `BOOKFINDER_RECOMMENDER_PRICE_IN`, `_OUT`, `_CACHE_READ` and
+`_CACHE_WRITE` to show cost; without the cache prices, cached runs show no cost). It lists
 counts and titles only, never your private notes.
 
 The prompt lives in `prompts/recommender_v3.txt` (other versions are kept for comparison; `BOOKFINDER_RECOMMENDER_PROMPT` picks one). To turn it on, set `ANTHROPIC_API_KEY` in
@@ -134,7 +135,8 @@ nightly `pg_dump` backup. Monitoring runs elsewhere on purpose: see [`monitoring
 ## Compare recommender prompts (costs money)
 
 On the VM, where the keys already are. It runs in a throwaway container, so the live app isn't
-touched. It needs `BOOKFINDER_RECOMMENDER_PRICE_IN` and `_OUT` in `.env`. The two judge
+touched. It needs `BOOKFINDER_RECOMMENDER_PRICE_IN`, `_OUT`, `_CACHE_READ` and
+`_CACHE_WRITE` in `.env`. The two judge
 prices are dollars per million tokens for the judge model (Claude Haiku 5.5 by default).
 
 ```bash
