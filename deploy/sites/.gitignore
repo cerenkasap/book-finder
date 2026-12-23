@@ -1,0 +1,3 @@
+# Site files are added on the server by other projects.
+*
+!.gitignore
