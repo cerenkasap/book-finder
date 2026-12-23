@@ -128,6 +128,23 @@ Write one short entry per decision: what, why, what breaks at scale.
   table because each run replaces the picks, and a vote only counts for a current pick, so
   every vote ties to a real run and model. The public page shows counts only.
 
+- **Prompt caching on the agent's loop.** Every request reads the whole conversation again,
+  so most input is text Claude has just read. One setting marks it for reuse: repeats cost 5%
+  of the normal price on Sonnet 5.6, new text 25% more. That pays off from the second request.
+  The trace keeps normal, cached and stored tokens apart, because each has its own price, and
+  shows no cost rather than a wrong one if a price is missing. It also saves the tokens and
+  time of each request, so the next profile is measured, not estimated.
+
+- **Ragas for one question, plain code for the rest.** Most Ragas metrics need a reference
+  answer (the right tool calls, the right documents), and a recommendation has none.
+  Faithfulness fits, because each reason makes claims my log can prove or disprove. Rules a
+  few lines of code can check don't need a judge model: code is free and gives the same
+  answer every time. Ragas installs about 600 MB, so it is an optional dependency group and
+  never reaches the app image. Details in [EVALS.md](EVALS.md).
+
+- **The live prompt is a setting.** `BOOKFINDER_RECOMMENDER_PROMPT` names the file in
+  `prompts/`, so the eval can run two versions side by side, and going back to an older
+  prompt is one line in `.env` with no code change.
 
 - **Recommender runs go through a job queue.** They used to start inside a request or an
   hourly timer, which had four problems: the button waited for the whole run, the button and

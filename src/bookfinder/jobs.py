@@ -108,9 +108,9 @@ def make_picks(services: Services) -> RunResult:
     except CANT_RETRY as exc:
         raise PermanentError(f"Claude API error: {exc.message}") from exc
     logger.info(
-        "recommender picks=%d dropped=%d tool_calls=%d tokens_in=%d tokens_out=%d",
+        "recommender picks=%d dropped=%d tool_calls=%d tokens_in=%d cached=%d tokens_out=%d",
         len(result.picks), len(result.dropped_already_read), result.tool_calls,
-        result.input_tokens, result.output_tokens,
+        result.input_tokens, result.cache_read_tokens, result.output_tokens,
     )  # fmt: skip
     return result
 

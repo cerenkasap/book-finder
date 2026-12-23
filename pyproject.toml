@@ -19,6 +19,8 @@ bookfinder-mcp = "bookfinder.mcp_server:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6", "ty"]
+# Only for evals/judge_reasons.py. Kept out of dev and the app image: it is about 600 MB.
+evals = ["ragas==0.4.4"]
 
 [build-system]
 requires = ["hatchling"]
@@ -36,4 +38,4 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "evals"]

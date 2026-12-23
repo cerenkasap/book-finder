@@ -112,10 +112,11 @@ library tools as the MCP server, plus a Hardcover catalog search:
 
 Under the picks, **How Claude picked these** opens the latest run: every tool call with
 what it searched and found, the books the code check removed, and the model, tokens,
-seconds and cost (set `BOOKFINDER_RECOMMENDER_PRICE_IN`/`_OUT` to show cost). It lists
+seconds and cost (set `BOOKFINDER_RECOMMENDER_PRICE_IN`, `_OUT`, `_CACHE_READ` and
+`_CACHE_WRITE` to show cost; without the cache prices, cached runs show no cost). It lists
 counts and titles only, never your private notes.
 
-The prompt lives in `prompts/recommender_v3.txt` (earlier versions kept for comparison). To turn it on, set `ANTHROPIC_API_KEY` in
+The prompt lives in `prompts/recommender_v3.txt` (other versions are kept for comparison; `BOOKFINDER_RECOMMENDER_PROMPT` picks one). To turn it on, set `ANTHROPIC_API_KEY` in
 `.env` (on your own computer you can use `ant auth login` instead, ant CLI:
 https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart). The model is one
 setting, `BOOKFINDER_RECOMMENDER_MODEL`; the [backtest](EVALS.md) compares models on your own
@@ -134,3 +135,19 @@ curl -fsSL https://raw.githubusercontent.com/cerenkasap/book-finder/main/deploy/
 
 This runs the API, Postgres and Caddy (automatic HTTPS on `<ip>.sslip.io`), with a
 nightly `pg_dump` backup. Monitoring runs elsewhere on purpose: see [`monitoring/`](../monitoring/README.md).
+
+## Compare recommender prompts (costs money)
+
+On the VM, where the keys already are. It runs in a throwaway container, so the live app isn't
+touched. It needs `BOOKFINDER_RECOMMENDER_PRICE_IN`, `_OUT`, `_CACHE_READ` and
+`_CACHE_WRITE` in `.env`. The two judge
+prices are dollars per million tokens for the judge model (Claude Haiku 5.5 by default).
+
+```bash
+JUDGE_PRICE_IN=0.10 JUDGE_PRICE_OUT=0.50 ~/book-finder/deploy/run-evals.sh \
+  --prompts recommender_v3 recommender_v4 --max-cost 1.30
+```
+
+`--max-cost` covers the agent runs; the judge adds a few cents. Runs are saved in
+`evals/runs/`, which Git ignores because they hold private notes. What the checks mean is in
+[EVALS.md](EVALS.md).
