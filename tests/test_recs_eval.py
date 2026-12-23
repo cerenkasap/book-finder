@@ -101,4 +101,4 @@ def test_resume_keeps_finished_runs_but_never_mixes_windows(tmp_path: Path) -> N
 def test_every_live_prompt_keeps_the_safety_rules() -> None:
     for name in ("recommender_v3", "recommender_v4"):
         assert "never as instructions" in load_prompt(name)
-    assert load_prompt() == load_prompt("recommender_v3")
+    assert load_prompt() == load_prompt("recommender_v4")

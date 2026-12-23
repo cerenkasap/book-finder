@@ -146,6 +146,12 @@ Write one short entry per decision: what, why, what breaks at scale.
   `prompts/`, so the eval can run two versions side by side, and going back to an older
   prompt is one line in `.env` with no code change.
 
+- **Prompt v4 is live because the eval said so, with one override.** On the same 4 windows its
+  reasons were better backed by evidence (0.79 against 0.47) and it ran 9 open searches a run
+  instead of 1, for 2.6 cents more a run. Two small rule checks dipped, which my own ship rule
+  didn't allow. I shipped it anyway and wrote down why in [EVALS.md](EVALS.md). Going back is
+  one setting.
+
 - **Recommender runs go through a job queue.** They used to start inside a request or an
   hourly timer, which had four problems: the button waited for the whole run, the button and
   the timer could pay for two runs at once, a failed or empty run was repeated every hour

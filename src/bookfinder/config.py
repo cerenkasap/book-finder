@@ -46,7 +46,7 @@ class Settings(BaseSettings):
         "medium"  # low | medium | high: more effort = more tool calls
     )
     # File name in prompts/, without .txt. The eval compares versions; this picks the live one.
-    recommender_prompt: str = "recommender_v3"
+    recommender_prompt: str = "recommender_v4"
     recommendations: int = 5  # picks per run
     # $ per million tokens, only to show what a run cost. Unset = cost not shown.
     recommender_price_in: float | None = None
