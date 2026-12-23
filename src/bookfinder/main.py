@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 
 from bookfinder.config import settings
 from bookfinder.jobs import recommend_forever, sync_forever
-from bookfinder.routes import reading_log, recommend, search, shelf, suggestions
+from bookfinder.routes import picks, reading_log, recommend, search, shelf, suggestions
 from bookfinder.services import build_services
 
 logger = logging.getLogger("bookfinder")
@@ -42,7 +42,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 
 app = FastAPI(title="Book Finder", version="0.1.0", lifespan=lifespan)
-for module in (search, reading_log, shelf, suggestions, recommend):
+for module in (search, reading_log, shelf, suggestions, recommend, picks):
     app.include_router(module.router)
 # The pages' CSS and JS. The HTML itself is served by the routes, which fill in a few tags.
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")

@@ -143,7 +143,7 @@ function render() {
     title: p.title, author: p.author,
     meta: p.reason,
   }, i)));
-  showTrace(data.pick_run);
+  showTrace(data.pick_run, data.pick_feedback);
 }
 
 // "How Claude picked these": every tool call the agent made, and what the run cost.
@@ -155,7 +155,7 @@ const STEP_LABELS = {
   friends_suggestions: "Checked friends' suggestions, to avoid repeating them",
   search_catalog: "Searched the catalog for",
 };
-function showTrace(run) {
+function showTrace(run, feedback) {
   $("pick-trace").hidden = !run;
   if (!run) return;
   const when = new Date(run.run_at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -168,6 +168,10 @@ function showTrace(run) {
     when,
   ];
   if (run.cost_usd != null) stats.splice(3, 0, `$${run.cost_usd.toFixed(3)}`);
+  if (feedback && feedback.liked_rate != null) {
+    const rated = feedback.up + feedback.down;
+    stats.push(`I liked ${Math.round(feedback.liked_rate * 100)}% of picks (${feedback.up} of ${rated})`);
+  }
   $("trace-stats").replaceChildren(...stats.map((t) => el("li", null, t)));
   $("trace-steps").replaceChildren(...run.steps.map((s) => {
     const li = el("li");

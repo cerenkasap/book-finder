@@ -25,7 +25,9 @@ def home() -> RedirectResponse:
 
 @router.get("/api/shelf", response_model=ShelfResponse, dependencies=Public)
 def shelf_data(services: ServicesDep) -> ShelfResponse:
-    return build_shelf(services.reading_log, services.suggestions, services.picks)
+    return build_shelf(
+        services.reading_log, services.suggestions, services.picks, services.feedback
+    )
 
 
 @router.get("/shelf", response_class=HTMLResponse, include_in_schema=False, dependencies=Public)
