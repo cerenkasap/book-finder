@@ -13,21 +13,19 @@ Two ways a book gets in:
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Literal, LiteralString, Protocol, cast
+from typing import Literal, LiteralString, Protocol, cast
 
 import psycopg
 import psycopg.errors
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
+from bookfinder.storage.job_queue import AlsoDo
+
 Source = Literal["api", "form", "hardcover"]
 
-# Called for each new book, inside the same transaction (None in memory). If it fails, the
-# book isn't saved either, so a book can never be logged without its job.
-OnNewBook = Callable[[psycopg.Connection[Any] | None], object]
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
@@ -86,7 +84,7 @@ class ReadingLog(Protocol):
 
 
 class InMemoryReadingLog:
-    def __init__(self, on_new_book: OnNewBook | None = None) -> None:
+    def __init__(self, on_new_book: AlsoDo | None = None) -> None:
         self.on_new_book = on_new_book
         self._rows: dict[tuple[str, str, date], FinishedBook] = {}
         self._by_hardcover: dict[int, tuple[str, str, date]] = {}
@@ -156,7 +154,7 @@ class PostgresReadingLog:
     """One short-lived connection per call. Fine for a personal app; swap in a
     psycopg_pool.ConnectionPool if traffic ever grows."""
 
-    def __init__(self, url: str, on_new_book: OnNewBook | None = None) -> None:
+    def __init__(self, url: str, on_new_book: AlsoDo | None = None) -> None:
         self.url = url
         self.on_new_book = on_new_book
 

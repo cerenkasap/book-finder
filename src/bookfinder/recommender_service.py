@@ -11,8 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
-import signal
-import threading
+from functools import partial
 
 import anthropic
 import httpx
@@ -22,7 +21,7 @@ from bookfinder.config import settings
 from bookfinder.integrations.hardcover import HardcoverClient
 from bookfinder.recommend_job import RecommendInputs, recommend_handler, tell_me_it_failed
 from bookfinder.storage.job_queue import RECOMMEND, PostgresJobQueue
-from bookfinder.worker import PermanentError, work_forever
+from bookfinder.worker import PermanentError, stop_on_sigterm, work_forever
 
 logger = logging.getLogger("bookfinder.recommender_service")
 
@@ -49,13 +48,7 @@ class WebAppClient:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    stop = threading.Event()
-    # On a deploy Docker sends SIGTERM: finish the job in hand, then leave. Nothing is paid twice.
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    signal.signal(signal.SIGINT, lambda *_: stop.set())
-
+    stop = stop_on_sigterm()
     if not os.environ.get("ANTHROPIC_API_KEY"):
         logger.warning("ANTHROPIC_API_KEY is not set: the recommender is off")
         stop.wait()  # idle, so Docker doesn't restart it in a loop
@@ -73,9 +66,7 @@ def main() -> None:
     )
     catalog = HardcoverClient(settings.hardcover_token) if settings.hardcover_token else None
     handler = recommend_handler(queue, web, anthropic.Anthropic(), catalog)
-    logger.info("waiting for jobs")
-    work_forever(queue, RECOMMEND, handler, tell_me_it_failed, stop)
-    logger.info("stopped")
+    work_forever(queue, RECOMMEND, handler, partial(tell_me_it_failed, queue), stop)
 
 
 if __name__ == "__main__":

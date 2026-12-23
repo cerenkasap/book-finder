@@ -37,7 +37,8 @@ flowchart LR
   DB -- next job --> AG[Recommender service<br/>Claude Sonnet 5.6 agent]
   AG -- asks for books,<br/>sends back picks --> API
   AG -- catalog search --> HC
-  API -- push --> N[ntfy on my phone]
+  DB -- next notification --> NS[Notification service]
+  NS -- push --> N[ntfy on my phone]
 ```
 
 ### How the agent picks books
@@ -95,6 +96,7 @@ src/bookfinder/
   services.py      everything the app holds while running, as one typed object
   jobs.py          Hardcover sync, and the web app's side of a recommender job
   recommender_service.py  the recommender as its own service (its own container)
+  notifier_service.py  phone notifications as their own service (its own container)
   recommend_job.py what one recommender job does, step by step
   worker.py        takes jobs from the queue: retries, limits, crash recovery
   shelf.py         what visitors may see (the privacy boundary) and how the shelf is built

@@ -185,3 +185,13 @@ Write one short entry per decision: what, why, what breaks at scale.
 - **`/health/jobs` for the monitor.** The site looks healthy without the recommender, so a
   plain check would never notice it is gone. This one fails when a job has been due for 15
   minutes and nobody has taken it.
+
+- **Phone notifications have a small service of their own.** Pushes used to go out inside
+  a visitor's request: a slow ntfy made them wait up to 10 seconds, and a failed push was
+  lost. Now the news and its notification are saved in one transaction, and the notifier sends
+  it when it can, with six tries over about three hours. This is the weaker case for a split,
+  since the service is tiny. It earns its place by being the second consumer of the same
+  queue, and it holds no key except the ntfy topic.
+- **A repeated ping shows once.** A crash right after sending means the job runs again. ntfy
+  replaces a notification that has the same sequence id, so the job id is used as that. When a
+  duplicate can't be prevented, make it harmless.

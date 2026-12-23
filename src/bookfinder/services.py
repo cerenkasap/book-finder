@@ -24,6 +24,7 @@ from bookfinder.storage.feedback import (
 )
 from bookfinder.storage.job_queue import (
     RECOMMEND,
+    AlsoDo,
     InMemoryJobQueue,
     JobQueue,
     PostgresJobQueue,
@@ -32,7 +33,6 @@ from bookfinder.storage.job_queue import (
 from bookfinder.storage.picks import InMemoryPickStore, PickStore, PostgresPickStore
 from bookfinder.storage.reading_log import (
     InMemoryReadingLog,
-    OnNewBook,
     PostgresReadingLog,
     ReadingLog,
 )
@@ -78,7 +78,7 @@ class Services:
         return settings.recommender_service or self.anthropic is not None
 
 
-def ask_for_picks_on_new_book(jobs: JobQueue) -> OnNewBook | None:
+def ask_for_picks_on_new_book(jobs: JobQueue) -> AlsoDo | None:
     """New picks only after a newly logged book, so a quiet month costs nothing."""
     days = settings.recommend_min_days
     if days is None:
@@ -88,7 +88,7 @@ def ask_for_picks_on_new_book(jobs: JobQueue) -> OnNewBook | None:
     )
 
 
-def make_reading_log(on_new_book: OnNewBook | None) -> ReadingLog:
+def make_reading_log(on_new_book: AlsoDo | None) -> ReadingLog:
     if settings.database_url:
         log = PostgresReadingLog(settings.database_url, on_new_book)
         log.init_schema()

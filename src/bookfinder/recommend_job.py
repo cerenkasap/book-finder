@@ -15,7 +15,7 @@ import anthropic
 from pydantic import BaseModel
 
 from bookfinder.agent.recommender import Catalog, RunResult, recommend
-from bookfinder.integrations.notify import push
+from bookfinder.integrations.notify import Push, queue_push
 from bookfinder.library import LoggedBook
 from bookfinder.storage.job_queue import Job, JobQueue
 from bookfinder.worker import ClaimLost, PermanentError
@@ -87,5 +87,6 @@ def recommend_handler(
     return handle
 
 
-def tell_me_it_failed(job: Job) -> None:
-    push("Couldn't get new picks", job.error or "unknown error", tags="warning")
+def tell_me_it_failed(queue: JobQueue, job: Job) -> None:
+    error = job.error or "unknown error"
+    queue_push(queue, Push(title="Couldn't get new picks", message=error, tags=["warning"]))

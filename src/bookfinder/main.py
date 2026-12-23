@@ -5,6 +5,7 @@ Where things live:
   jobs.py      Hardcover sync and the recommender, off the request path
   worker.py    takes jobs from the queue, with retries
   recommend_job.py, recommender_service.py  the recommender, which runs as its own service
+  notifier_service.py  phone notifications, also a service of its own
   shelf.py     what visitors may see on the public shelf
   routes/      one small file per area of the HTTP API
   static/      the two pages: shelf (public) and me (private), as HTML, CSS and JS
@@ -23,7 +24,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 
-from bookfinder.jobs import start_recommend_worker, sync_forever
+from bookfinder.jobs import start_local_workers, sync_forever
 from bookfinder.routes import internal, picks, reading_log, recommend, search, shelf, suggestions
 from bookfinder.services import build_services
 
@@ -37,8 +38,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     if services.hardcover and services.sync_status.auto_minutes:
         tasks.append(asyncio.create_task(sync_forever(services, services.sync_status.auto_minutes)))
     stop = threading.Event()
-    if services.anthropic:
-        start_recommend_worker(services, services.anthropic, stop)
+    start_local_workers(services, stop)
     yield
     stop.set()
     for t in tasks:

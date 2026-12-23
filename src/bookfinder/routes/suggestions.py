@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
 from bookfinder.integrations.book_details import enrich_suggestions
-from bookfinder.integrations.notify import push
+from bookfinder.integrations.notify import Push, queue_push
 from bookfinder.routes.deps import Private, Public, ServicesDep, SuggestionsDep
 from bookfinder.storage.suggestions import Status, Suggestion, SuggestionIn
 
@@ -25,15 +25,15 @@ def suggest_book(s: SuggestionIn, request: Request, services: ServicesDep) -> di
         return {"status": "received"}
     if not services.suggest_limiter.allow(client_ip(request)):
         raise HTTPException(status_code=429, detail="Too many suggestions. Try again later.")
-    row = services.suggestions.add(s)
-    who = row.suggested_by or "Someone"
-    book = row.title + (f" by {row.author}" if row.author else "")
     host = request.headers.get("host", "")
-    push(
-        "New book suggestion",
-        f"{who} suggests: {book}" + (f'\n"{row.message}"' if row.message else ""),
+    news = Push(
+        title="New book suggestion",
+        message=f"{s.suggested_by or 'Someone'} suggests: {s.title}"
+        + (f" by {s.author}" if s.author else "")
+        + (f'\n"{s.message}"' if s.message else ""),
         click=f"https://{host}/me" if "." in host else None,  # where you approve it
     )
+    services.suggestions.add(s, also=lambda conn: queue_push(services.jobs, news, conn))
     return {"status": "received"}
 
 

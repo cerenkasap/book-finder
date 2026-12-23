@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import threading
 import uuid
+from collections.abc import Callable
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
@@ -34,10 +35,18 @@ from pydantic import BaseModel
 JobStatus = Literal["waiting", "running", "done", "failed"]
 
 RECOMMEND = "recommend"  # the job kind, and its dedupe key: one waiting run is enough
+NOTIFY = "notify"
 
 LEASE = timedelta(minutes=5)
-MAX_ATTEMPTS = 3
+# A recommender run costs money, so it gives up early. A ping is free and worth more patience:
+# with the waits in worker.py, about three hours.
+MAX_ATTEMPTS = {RECOMMEND: 3, NOTIFY: 6}
 REPLACED = "a newer job took over"
+
+
+# Extra work to do in the same transaction as a save (None in memory). If it fails, nothing is
+# saved, so there is never news without its notification or a book without its job.
+AlsoDo = Callable[[psycopg.Connection[Any] | None], object]
 
 
 class Job(BaseModel):
@@ -98,8 +107,8 @@ class JobQueue(Protocol):
         ...
 
     def latest(self, kind: str) -> Job | None: ...
-    def overdue(self, by: timedelta) -> bool:
-        """Is any job this late to start, or this long past an expired claim?"""
+    def overdue(self, kind: str, by: timedelta) -> bool:
+        """Is any job of this kind this late to start, or this long past an expired claim?"""
         ...
 
 
@@ -159,7 +168,7 @@ class InMemoryJobQueue:
                         j.status == "running"
                         and j.lease_until is not None
                         and j.lease_until < now
-                        and j.attempts < MAX_ATTEMPTS
+                        and j.attempts < MAX_ATTEMPTS[kind]
                     )
                 )
             ]
@@ -175,7 +184,7 @@ class InMemoryJobQueue:
             return [
                 self._set(j, status="failed", error="the worker stopped", finished_at=now)
                 for j in list(self._jobs.values())
-                if j.kind == kind and j.status == "running" and j.attempts >= MAX_ATTEMPTS
+                if j.kind == kind and j.status == "running" and j.attempts >= MAX_ATTEMPTS[kind]
                 and j.lease_until is not None and j.lease_until < now
             ]  # fmt: skip
 
@@ -232,13 +241,14 @@ class InMemoryJobQueue:
                 default=None,
             )
 
-    def overdue(self, by: timedelta) -> bool:
+    def overdue(self, kind: str, by: timedelta) -> bool:
         limit = datetime.now(UTC) - by
         with self._lock:
             return any(
                 (j.status == "waiting" and j.run_at < limit)
                 or (j.status == "running" and j.lease_until is not None and j.lease_until < limit)
                 for j in self._jobs.values()
+                if j.kind == kind
             )
 
 
@@ -301,7 +311,7 @@ class PostgresJobQueue:
                     FOR UPDATE SKIP LOCKED)
                 RETURNING *
                 """,
-                {"kind": kind, "lease": LEASE, "max": MAX_ATTEMPTS},
+                {"kind": kind, "lease": LEASE, "max": MAX_ATTEMPTS[kind]},
             ).fetchone()
         return Job(**row) if row else None
 
@@ -314,7 +324,7 @@ class PostgresJobQueue:
                 WHERE kind = %s AND status = 'running' AND lease_until < now() AND attempts >= %s
                 RETURNING *
                 """,
-                (kind, MAX_ATTEMPTS),
+                (kind, MAX_ATTEMPTS[kind]),
             ).fetchall()
         return [Job(**r) for r in rows]
 
@@ -386,15 +396,16 @@ class PostgresJobQueue:
             ).fetchone()
         return Job(**row) if row else None
 
-    def overdue(self, by: timedelta) -> bool:
+    def overdue(self, kind: str, by: timedelta) -> bool:
         with psycopg.connect(self.url) as conn:
             row = conn.execute(
                 """
                 SELECT EXISTS (SELECT 1 FROM jobs
-                    WHERE (status = 'waiting' AND run_at < now() - %s)
-                       OR (status = 'running' AND lease_until < now() - %s))
+                    WHERE kind = %s AND (
+                        (status = 'waiting' AND run_at < now() - %s)
+                        OR (status = 'running' AND lease_until < now() - %s)))
                 """,
-                (by, by),
+                (kind, by, by),
             ).fetchone()
         return bool(row and row[0])
 
@@ -403,7 +414,7 @@ JOBS_LOGIN = "bookfinder_jobs"
 
 
 def create_jobs_login(url: str, password: str) -> None:
-    """A database login for the workers: it can take and update jobs, and nothing else.
+    """A database login for the workers: it can add, take and update jobs, and nothing else.
 
     Runs at every start, so changing the password in .env is enough to change it here.
     """
@@ -414,4 +425,5 @@ def create_jobs_login(url: str, password: str) -> None:
         conn.execute(
             sql.SQL("{} ROLE {} LOGIN PASSWORD {}").format(verb, login, sql.Literal(password))
         )
-        conn.execute(sql.SQL("GRANT SELECT, UPDATE ON jobs TO {}").format(login))
+        conn.execute(sql.SQL("GRANT SELECT, INSERT, UPDATE ON jobs TO {}").format(login))
+        conn.execute(sql.SQL("GRANT USAGE ON SEQUENCE jobs_id_seq TO {}").format(login))
