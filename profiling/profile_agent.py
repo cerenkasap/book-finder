@@ -1,6 +1,7 @@
 """Where do the recommender's tokens, time and dollars go? Costs nothing to run.
 
-It takes the last real run from the public shelf ("How Claude picked these"), plays the same
+Runs that recorded each request are shown as they were. For an older run it takes the trace
+from the public shelf ("How Claude picked these"), plays the same
 tool calls back through the real recommend() loop with a scripted Claude, and weighs every
 request. No model is called and Hardcover is not called.
 
@@ -32,6 +33,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
 from bookfinder.agent.recommender import recommend  # noqa: E402
 from bookfinder.integrations.hardcover import CatalogBook  # noqa: E402
 from bookfinder.library import LoggedBook  # noqa: E402
+from bookfinder.metrics import estimate_cost  # noqa: E402
 from fakes import message, scripted_claude  # noqa: E402  # ty: ignore[unresolved-import]
 
 LOOKUPS = ("reading_stats", "reading_history", "friends_suggestions")
@@ -132,6 +134,25 @@ def replay(
     return [r["body"] for r in requests], turns
 
 
+def show_recorded(run: dict[str, Any], args: argparse.Namespace) -> None:
+    print("request   read   from cache   stored   written   Claude   tools      cost   tools used")
+    total = 0.0
+    for i, r in enumerate(run["requests"], start=1):
+        cost = estimate_cost(
+            r["input_tokens"], r["output_tokens"], args.price_in, args.price_out,
+            cache_read_tokens=r["cache_read_tokens"], cache_write_tokens=r["cache_write_tokens"],
+            cache_read_price_per_million=args.price_cache_read,
+            cache_write_price_per_million=args.price_cache_write,
+        )  # fmt: skip
+        total += cost or 0
+        used = ", ".join(f"{n} x{k}" for n, k in Counter(r["tools"]).items()) or "writes the picks"
+        print(f"{i:>7} {r['input_tokens']:>6} {r['cache_read_tokens']:>12} "
+              f"{r['cache_write_tokens']:>8} {r['output_tokens']:>9} {r['model_seconds']:>7.1f}s "
+              f"{r['tool_seconds']:>6.1f}s   ${cost:.4f}   {used}")  # fmt: skip
+    plain = estimate_cost(run["input_tokens"], run["output_tokens"], args.price_in, args.price_out)
+    print(f"total ${total:.4f}; the same tokens without caching ${plain:.4f}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "")
     parser.add_argument("--shelf", default="https://books.cerenkasap.ca/api/shelf")
@@ -142,6 +163,9 @@ def main() -> int:
 
     shelf = load_shelf(args.shelf)
     run = shelf["pick_run"]
+    if run.get("requests"):  # newer runs record every request, so nothing needs estimating
+        show_recorded(run, args)
+        return 0
     bodies, replies = replay(shelf, args.split)
     n = len(bodies)
 

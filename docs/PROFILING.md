@@ -1,11 +1,14 @@
 # Profiling: where the time and money go
 
-Measured 2026-12-23, before changing anything. No paid model calls and no load on the live
+Measured 2026-12-23, before the fixes below. No paid model calls and no load on the live
 site: the pages ran on a local copy with my 172 books, and the agent numbers come from
 replaying the last live run (2026-12-22, Sonnet 5.6) through the real agent loop.
 
 **In one line:** the pages are fast enough, and the money goes on Claude re-reading the same
 text. Each request in the agent's loop reads the whole conversation so far again.
+
+**Status:** fixes 1 and 4 are in the code. Their real saving isn't measured yet: that needs a
+paid run, or the next automatic one.
 
 ## The recommender: $0.111 and 15 seconds a run
 

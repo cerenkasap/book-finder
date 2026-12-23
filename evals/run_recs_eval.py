@@ -32,6 +32,7 @@ from bookfinder.agent.recommender import Pick, recommend  # noqa: E402
 from bookfinder.config import settings  # noqa: E402
 from bookfinder.integrations.hardcover import HardcoverClient  # noqa: E402
 from bookfinder.library import LoggedBook, normalize_title  # noqa: E402
+from bookfinder.metrics import estimate_cost  # noqa: E402
 
 
 def load_books(args: argparse.Namespace) -> list[LoggedBook]:
@@ -81,6 +82,8 @@ def main() -> int:
     )
     parser.add_argument("--price-in", type=float, help="$ per million input tokens")
     parser.add_argument("--price-out", type=float, help="$ per million output tokens")
+    parser.add_argument("--price-cache-read", type=float, help="$ per million tokens")
+    parser.add_argument("--price-cache-write", type=float, help="$ per million tokens")
     args = parser.parse_args()
 
     books = load_books(args)
@@ -99,7 +102,9 @@ def main() -> int:
         s = score(result.picks, hidden)
         rows.append(
             s | {"dropped": len(result.dropped_already_read), "tool_calls": result.tool_calls,
-                 "tokens_in": result.input_tokens, "tokens_out": result.output_tokens}
+                 "tokens_in": result.input_tokens, "tokens_out": result.output_tokens,
+                 "cache_read": result.cache_read_tokens,
+                 "cache_write": result.cache_write_tokens}
         )  # fmt: skip
         picks = ", ".join(f"{p.title} ({p.author})" for p in result.picks)
         print(f"run {i + 1}: title_hit={s['title_hit']:.2f} author_hit={s['author_hit']:.2f}")
@@ -116,8 +121,17 @@ def main() -> int:
         f"tokens_out={mean('tokens_out'):.0f}"
     )
     if args.price_in is not None and args.price_out is not None:
-        cost = (mean("tokens_in") * args.price_in + mean("tokens_out") * args.price_out) / 1e6
-        print(f"cost per run: ${cost:.3f}")
+        cost = estimate_cost(
+            round(mean("tokens_in")), round(mean("tokens_out")), args.price_in, args.price_out,
+            cache_read_tokens=round(mean("cache_read")),
+            cache_write_tokens=round(mean("cache_write")),
+            cache_read_price_per_million=args.price_cache_read,
+            cache_write_price_per_million=args.price_cache_write,
+        )  # fmt: skip
+        if cost is None:
+            print("cost per run: also needs --price-cache-read and --price-cache-write")
+        else:
+            print(f"cost per run: ${cost:.3f}")
     return 0
 
 

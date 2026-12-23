@@ -69,6 +69,26 @@ def test_agent_drops_books_already_read_and_friends_picks() -> None:
     assert stats["total"] == 2
 
 
+def test_caching_is_on_and_each_request_is_recorded() -> None:
+    first = message(
+        [{"type": "tool_use", "id": "t1", "name": "reading_stats", "input": {}}], "tool_use"
+    )
+    last = message([{"type": "text", "text": json.dumps(FINAL)}], "end_turn")
+    # The API's input_tokens counts only what was neither stored nor read from the cache.
+    first["usage"] = {"input_tokens": 10, "cache_creation_input_tokens": 1000, "output_tokens": 50}
+    last["usage"] = {"input_tokens": 10, "cache_creation_input_tokens": 200,
+                     "cache_read_input_tokens": 1000, "output_tokens": 70}  # fmt: skip
+    requests: list[dict[str, Any]] = []
+    result = recommend(scripted_claude([first, last], requests), BOOKS, n=5)
+
+    assert all(r["body"]["cache_control"] == {"type": "ephemeral"} for r in requests)
+    assert [r.input_tokens for r in result.requests] == [1010, 1210]
+    assert [r.tools for r in result.requests] == [["reading_stats"], []]
+    assert (result.input_tokens, result.output_tokens) == (2220, 120)
+    assert (result.cache_read_tokens, result.cache_write_tokens) == (1000, 1200)
+    assert result.tool_calls == 1  # timing the tools must not run them twice
+
+
 def test_keep_unread_dedupes_and_caps() -> None:
     picks = [Pick(title=t, author="A", reason="r") for t in ["A", "a!", "B", "Piranesi", "C"]]
     kept, dropped, friends = keep_unread(picks, BOOKS, n=2, friend_titles=["b: a novel"])

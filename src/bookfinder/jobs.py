@@ -93,9 +93,9 @@ def run_recommender(services: Services) -> RunResult:
     result = recommend(services.anthropic, books, friends, services.hardcover)
     services.picks.replace(result.picks, result)
     logger.info(
-        "recommender picks=%d dropped=%d tool_calls=%d tokens_in=%d tokens_out=%d",
+        "recommender picks=%d dropped=%d tool_calls=%d tokens_in=%d cached=%d tokens_out=%d",
         len(result.picks), len(result.dropped_already_read), result.tool_calls,
-        result.input_tokens, result.output_tokens,
+        result.input_tokens, result.cache_read_tokens, result.output_tokens,
     )  # fmt: skip
     if result.picks:
         push("New picks for you 📚", "\n".join(f"{p.title} by {p.author}" for p in result.picks))

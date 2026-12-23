@@ -163,7 +163,8 @@ function showTrace(run, feedback) {
     // "claude-haiku-5-5" -> "Claude Haiku 5.5"
     run.model.replace(/-(\d+)-(\d+)$/, " $1.$2").split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" "),
     `${run.tool_calls} tool calls`,
-    `${(run.input_tokens + run.output_tokens).toLocaleString()} tokens`,
+    `${(run.input_tokens + run.output_tokens).toLocaleString()} tokens`
+      + (run.cache_read_tokens ? ` (${Math.round(100 * run.cache_read_tokens / run.input_tokens)}% of reading from cache)` : ""),
     `${Math.round(run.seconds)} s`,
     when,
   ];

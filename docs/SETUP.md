@@ -108,7 +108,8 @@ library tools as the MCP server, plus a Hardcover catalog search:
 
 Under the picks, **How Claude picked these** opens the latest run: every tool call with
 what it searched and found, the books the code check removed, and the model, tokens,
-seconds and cost (set `BOOKFINDER_RECOMMENDER_PRICE_IN`/`_OUT` to show cost). It lists
+seconds and cost (set `BOOKFINDER_RECOMMENDER_PRICE_IN`, `_OUT`, `_CACHE_READ` and
+`_CACHE_WRITE` to show cost; without the cache prices, cached runs show no cost). It lists
 counts and titles only, never your private notes.
 
 The prompt lives in `prompts/recommender_v3.txt` (earlier versions kept for comparison). To turn it on, set `ANTHROPIC_API_KEY` in
