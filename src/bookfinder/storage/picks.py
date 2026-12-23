@@ -9,7 +9,7 @@ import psycopg
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 
-from bookfinder.recommender import Pick, RunResult
+from bookfinder.agent.recommender import Pick, RunResult
 
 
 class SavedPicks(BaseModel):

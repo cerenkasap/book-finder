@@ -8,7 +8,7 @@ import httpx
 
 from bookfinder.config import settings
 
-logger = logging.getLogger("bookfinder.notify")
+logger = logging.getLogger("bookfinder.integrations.notify")
 
 
 def push(title: str, message: str, *, click: str | None = None, tags: str = "books") -> None:

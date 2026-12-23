@@ -16,7 +16,7 @@ running in production for under $1 a month.**
 | Recommender agent backtest (last 10 books hidden, 3 runs) | Sonnet 5.6 matched or beat Opus 5.6 at **$0.15 vs $0.28 per run**, so Sonnet ships |
 | Search eval (gold set, gates CI) | mean **recall@5 = 0.857** (minimum 0.6) |
 | Running cost | about **$0.50 a month** in model calls; hosting on Oracle Always Free |
-| Tests | 63 automated tests (ruff, ty, pytest, Postgres) on every PR |
+| Tests | 64 automated tests (ruff, ty, pytest, Postgres) on every PR |
 
 - **Agent with tools:** after each new book, Claude searches my history and a book catalog,
   then returns structured picks. Code removes anything I've already read. Every step, token
@@ -47,6 +47,31 @@ flowchart LR
 ```
 
 Design choices and the reasons for them are in [docs/DECISIONS.md](docs/DECISIONS.md).
+
+### Code map
+
+```
+src/bookfinder/
+  main.py          builds the app: services, background jobs, routes (about 60 lines)
+  services.py      everything the app holds while running, as one typed object
+  jobs.py          Hardcover sync and the recommender, off the request path
+  shelf.py         what visitors may see (the privacy boundary) and how the shelf is built
+  routes/          the HTTP API, one small file per area
+    search.py  reading_log.py  shelf.py  suggestions.py  recommend.py  deps.py
+  agent/           the recommender agent: tools, prompt loading, output checks
+  storage/         Postgres stores (with in-memory twins for tests): books, suggestions, picks
+  integrations/    outside services: Hardcover, cover colours, ntfy push
+  library.py       questions about my reading history, shared by the agent and the MCP server
+  mcp_server.py    the same questions for Claude Desktop / Claude Code
+  search.py        keyword search over the sample catalog
+  static/          the two pages: shelf (public) and me (private), as HTML, CSS and JS
+prompts/           versioned prompts      evals/   search, recommender and red-team evals
+tests/             pytest, with shared fakes in tests/fakes.py (no network, no cost)
+```
+
+The rule of thumb: routes stay thin and only translate HTTP, the logic lives in plain
+functions that tests can call directly, and anything that talks to the outside world sits
+in `integrations/` or `storage/` so it can be swapped for a fake.
 
 ## Run it
 

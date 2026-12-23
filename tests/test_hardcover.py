@@ -5,8 +5,13 @@ from typing import Any
 import httpx
 import pytest
 
-from bookfinder.hardcover import HardcoverClient, HardcoverError, sync, to_finished_book
-from bookfinder.reading_log import FinishedBookIn, InMemoryReadingLog
+from bookfinder.integrations.hardcover import (
+    HardcoverClient,
+    HardcoverError,
+    sync,
+    to_finished_book,
+)
+from bookfinder.storage.reading_log import FinishedBookIn, InMemoryReadingLog
 
 
 def user_book(id: int, updated_at: str, **overrides: Any) -> dict[str, Any]:
@@ -99,7 +104,7 @@ def test_mapping_fallbacks_and_skips() -> None:
 
 
 def test_sync_pages_and_is_incremental(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("bookfinder.hardcover.PAGE_SIZE", 2)
+    monkeypatch.setattr("bookfinder.integrations.hardcover.PAGE_SIZE", 2)
     rows = [
         user_book(
             i,
@@ -174,7 +179,7 @@ def test_api_errors_raise() -> None:
 
 
 def test_heartbeat_is_best_effort(monkeypatch: pytest.MonkeyPatch) -> None:
-    from bookfinder.hardcover import SyncResult, ping_heartbeat
+    from bookfinder.integrations.hardcover import SyncResult, ping_heartbeat
 
     calls: list[str] = []
 

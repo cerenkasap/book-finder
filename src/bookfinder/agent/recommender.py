@@ -23,7 +23,7 @@ from anthropic import beta_tool
 from pydantic import BaseModel, Field
 
 from bookfinder.config import settings
-from bookfinder.hardcover import CatalogBook
+from bookfinder.integrations.hardcover import CatalogBook
 from bookfinder.library import (
     LoggedBook,
     compute_stats,
@@ -32,7 +32,7 @@ from bookfinder.library import (
     normalize_title,
 )
 
-logger = logging.getLogger("bookfinder.recommender")
+logger = logging.getLogger("bookfinder.agent.recommender")
 
 
 def load_prompt() -> str:

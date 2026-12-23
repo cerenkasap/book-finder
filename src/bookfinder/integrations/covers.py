@@ -13,9 +13,9 @@ from io import BytesIO
 import httpx
 from PIL import Image
 
-from bookfinder.reading_log import FinishedBook, ReadingLog
+from bookfinder.storage.reading_log import FinishedBook, ReadingLog
 
-logger = logging.getLogger("bookfinder.covers")
+logger = logging.getLogger("bookfinder.integrations.covers")
 
 
 def dominant_color(data: bytes) -> str:

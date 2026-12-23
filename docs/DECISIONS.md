@@ -105,3 +105,11 @@ Write one short entry per decision: what, why, what breaks at scale.
   only. The prompt layer is the weakest, so the code check is what the tests lean on. A
   paid red-team eval measures how often the model is fooled, separately from whether the
   attack reaches the page.
+
+- **Restructured by job, with no behaviour change.** `main.py` had grown to 590 lines of
+  routes, background loops and page models. It is now split into thin route files, plain
+  functions for the jobs, one module for what the public may see, and folders for the
+  agent, storage and outside services. App state is one typed `Services` object instead
+  of loose attributes, so the type checker covers it. The pages' CSS and JS moved out of
+  the HTML. Every test passed before and after the move, with the search eval unchanged
+  at 0.857, which is the point of having them.

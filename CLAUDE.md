@@ -15,7 +15,9 @@
 - Small steps: one feature, one commit, tests included.
 
 ## Layout
-- `src/bookfinder/`: API (`main.py`), search (`search.py`), metrics (`metrics.py`), config
+- `src/bookfinder/`: app wiring (`main.py`), `services.py`, `jobs.py`, `shelf.py`, `routes/` (thin HTTP),
+  `agent/` (recommender), `storage/` (Postgres stores), `integrations/` (Hardcover, covers, ntfy),
+  search (`search.py`), metrics (`metrics.py`), config. See the Code map in the README.
 - `evals/`: gold set and runner. `tests/`: pytest. `docs/`: decisions and LLMOps plan.
 
 ## Goal

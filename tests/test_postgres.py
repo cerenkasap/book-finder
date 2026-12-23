@@ -6,7 +6,7 @@ from datetime import date
 import psycopg
 import pytest
 
-from bookfinder.reading_log import FinishedBookIn, PostgresReadingLog
+from bookfinder.storage.reading_log import FinishedBookIn, PostgresReadingLog
 
 URL = os.environ.get("BOOKFINDER_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(URL is None, reason="BOOKFINDER_TEST_DATABASE_URL not set")
@@ -93,8 +93,8 @@ def test_spine_color_kept_until_cover_changes(log: PostgresReadingLog) -> None:
 
 
 def test_pick_store_replaces_the_list(log: PostgresReadingLog) -> None:
-    from bookfinder.picks import PostgresPickStore
-    from bookfinder.recommender import Pick, RunResult, Step
+    from bookfinder.agent.recommender import Pick, RunResult, Step
+    from bookfinder.storage.picks import PostgresPickStore
 
     store = PostgresPickStore(URL or "")
     store.replace([Pick(title="Old", author="A", reason="r")])
@@ -121,7 +121,7 @@ def test_pick_store_replaces_the_list(log: PostgresReadingLog) -> None:
 
 
 def test_suggestion_details_roundtrip(log: PostgresReadingLog) -> None:
-    from bookfinder.suggestions import BookDetails, PostgresSuggestionStore, SuggestionIn
+    from bookfinder.storage.suggestions import BookDetails, PostgresSuggestionStore, SuggestionIn
 
     store = PostgresSuggestionStore(URL or "")
     row = store.add(SuggestionIn(title="Babel", author="R. F. Kuang"))

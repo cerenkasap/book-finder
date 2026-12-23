@@ -4,36 +4,11 @@ import json
 from typing import Any
 
 import anthropic
-import httpx2
 
-from bookfinder.hardcover import CatalogBook, HardcoverClient
-from bookfinder.library import LoggedBook, normalize_title
-from bookfinder.recommender import Pick, keep_unread, recommend
-
-BOOKS = [
-    LoggedBook(title="Piranesi", author="Susanna Clarke", finished_on="2026-03-01", rating=5,
-               genres=["Fantasy"]),
-    LoggedBook(title="The Remains of the Day", author="Kazuo Ishiguro", finished_on="2025-07-12",
-               rating=5, genres=["Literary Fiction"]),
-]  # fmt: skip
-
-
-class FakeCatalog:
-    def __init__(self) -> None:
-        self.queries: list[str] = []
-
-    def search_books(self, query: str, limit: int = 10) -> list[CatalogBook]:
-        self.queries.append(query)
-        return [CatalogBook(title="Klara and the Sun", author="Kazuo Ishiguro", year=2021)]
-
-
-def message(content: list[dict[str, Any]], stop: str) -> dict[str, Any]:
-    return {
-        "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-sonnet-5-6",
-        "content": content, "stop_reason": stop, "stop_sequence": None,
-        "usage": {"input_tokens": 1000, "output_tokens": 200},
-    }  # fmt: skip
-
+from bookfinder.agent.recommender import Pick, keep_unread, recommend
+from bookfinder.integrations.hardcover import HardcoverClient
+from bookfinder.library import normalize_title
+from fakes import BOOKS, FakeCatalog, message, scripted_claude
 
 FINAL = {
     "picks": [
@@ -59,13 +34,7 @@ def fake_client(requests: list[dict[str, Any]]) -> anthropic.Anthropic:
         message([{"type": "text", "text": json.dumps(FINAL)}], "end_turn"),
     ]  # fmt: skip
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        body = json.loads(request.content)
-        requests.append({"body": body, "beta": request.headers.get("anthropic-beta", "")})
-        return httpx2.Response(200, json=turns[len(requests) - 1])
-
-    http = anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler))
-    return anthropic.Anthropic(api_key="test", http_client=http, max_retries=0)
+    return scripted_claude(turns, requests)
 
 
 def test_agent_drops_books_already_read_and_friends_picks() -> None:
@@ -148,7 +117,7 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
         assert client.post("/recommend", headers=key).status_code == 503  # no Claude key
         for b in BOOKS:
             client.post("/finished", json=b.model_dump(), headers=key)
-        app.state.anthropic = fake_client([])
+        app.state.services.anthropic = fake_client([])
         assert client.post("/recommend").status_code == 401  # needs the key
         res = client.post("/recommend", headers=key)
         assert res.status_code == 200, res.text
@@ -165,9 +134,9 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
 def test_picks_run_only_after_a_new_book() -> None:
     from datetime import UTC, datetime, timedelta
 
-    from bookfinder.main import picks_due
-    from bookfinder.picks import SavedPicks
-    from bookfinder.reading_log import FinishedBook
+    from bookfinder.jobs import picks_due
+    from bookfinder.storage.picks import SavedPicks
+    from bookfinder.storage.reading_log import FinishedBook
 
     now = datetime(2026, 12, 22, 12, tzinfo=UTC)
 

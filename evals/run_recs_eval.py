@@ -28,10 +28,10 @@ import httpx
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from bookfinder.agent.recommender import Pick, recommend  # noqa: E402
 from bookfinder.config import settings  # noqa: E402
-from bookfinder.hardcover import HardcoverClient  # noqa: E402
+from bookfinder.integrations.hardcover import HardcoverClient  # noqa: E402
 from bookfinder.library import LoggedBook, normalize_title  # noqa: E402
-from bookfinder.recommender import Pick, recommend  # noqa: E402
 
 
 def load_books(args: argparse.Namespace) -> list[LoggedBook]:
