@@ -24,18 +24,36 @@ reading shelf.** Built with Claude, FastAPI and Postgres, with an MCP server and
 
 ```mermaid
 flowchart LR
-  HC[Hardcover app] -- sync --> API
   V[Visitors] -- browse, suggest --> API[FastAPI app]
+  CD[Claude Desktop / Code] --> MCP[MCP server<br/>on my computer]
+  MCP -- HTTP + API key --> API
+  HC[Hardcover] -- finished books --> API
   API <--> DB[(Postgres)]
-  API -- new book --> AG[Recommender agent<br/>Claude Sonnet 5.6]
-  AG -- tool calls --> T[Tools: my history,<br/>stats, catalog search]
-  T --> DB
-  T --> HC
-  MCP[MCP server] --> T
-  CD[Claude Desktop / Code] --> MCP
+  API -- reading log --> AG[Recommender agent<br/>Claude Sonnet 5.6]
+  AG -- catalog search --> HC
   AG -- picks + trace --> DB
   API -- push --> N[ntfy on my phone]
 ```
+
+### How the agent picks books
+
+```mermaid
+flowchart TD
+  A[I finish a book<br/>max one run a day] --> C
+  subgraph loop [Claude's tool loop]
+    C[Read my stats and history] --> D[Guess what I like]
+    D --> E[Search the Hardcover catalog]
+    E --> F[Check against books I've read<br/>and friends' suggestions]
+    F -- needs more --> D
+  end
+  F -- 7 candidates --> G[Code drops links, oversized text,<br/>books I've read and friends' books]
+  G --> H[Save up to 5 picks and the trace]
+  H --> I[Public shelf]
+  H --> J[Push to my phone]
+```
+
+The order inside the loop is what the prompt asks for. Claude decides each call and can vary it,
+for up to 20 turns. The code check after the loop always runs.
 
 The reasons behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
