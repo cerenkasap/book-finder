@@ -80,3 +80,26 @@ CREATE TABLE IF NOT EXISTS pick_feedback (
     voted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (run_at, title)
 );
+
+-- The job queue (storage/job_queue.py): one row per piece of slow work.
+CREATE TABLE IF NOT EXISTS jobs (
+    id          BIGSERIAL PRIMARY KEY,
+    kind        TEXT NOT NULL,
+    payload     JSONB NOT NULL DEFAULT '{}',
+    dedupe_key  TEXT,
+    status      TEXT NOT NULL DEFAULT 'waiting'
+                CHECK (status IN ('waiting', 'running', 'done', 'failed')),
+    run_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    attempts    INT NOT NULL DEFAULT 0,
+    claim       UUID,         -- who holds it: a new token for every claim
+    lease_until TIMESTAMPTZ,  -- the claim runs out then, unless the worker renews it
+    result      JSONB,        -- saved before delivery, so a retry doesn't pay twice
+    error       TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at TIMESTAMPTZ
+);
+-- At most one waiting job per key: three books in a week share one run.
+CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_waiting ON jobs (dedupe_key) WHERE status = 'waiting';
+CREATE INDEX IF NOT EXISTS jobs_open ON jobs (kind, run_at) WHERE status IN ('waiting', 'running');
+-- Which job made the current picks, so delivering the same job twice changes nothing.
+ALTER TABLE pick_runs ADD COLUMN IF NOT EXISTS job_id BIGINT;

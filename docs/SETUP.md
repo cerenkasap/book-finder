@@ -96,6 +96,10 @@ After you log a new book (at most once a day; or from the ⋯ menu, "Get new pic
 puts 5 books on the shelf under *Picked for me by Claude*, each with a one-line reason you
 see on hover. Your phone gets an ntfy push with the list.
 
+Runs go through a job queue. If one fails it is tried up to three times, then you get a push
+and the reason shows on /me. To look at the queue yourself:
+`SELECT id, status, attempts, run_at, error FROM jobs ORDER BY id DESC LIMIT 10;`
+
 How it works: Claude Sonnet 5.6 runs a tool loop (Anthropic SDK tool runner) over the same
 library tools as the MCP server, plus a Hardcover catalog search:
 

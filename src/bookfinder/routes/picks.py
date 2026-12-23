@@ -6,7 +6,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from bookfinder.routes.deps import Private, ServicesDep
+from bookfinder.services import RECOMMEND
 from bookfinder.storage.feedback import FeedbackSummary, Vote
+from bookfinder.storage.job_queue import REPLACED
 
 router = APIRouter(tags=["recommender"])
 
@@ -24,6 +26,7 @@ class MyPicks(BaseModel):
     picks: list[RatedPick]
     feedback: FeedbackSummary  # across every run so far
     by_model: dict[str, FeedbackSummary]
+    last_error: str | None  # why the latest run was given up on, if it was
 
 
 class VoteIn(BaseModel):
@@ -35,6 +38,8 @@ class VoteIn(BaseModel):
 def my_picks(services: ServicesDep) -> MyPicks:
     saved = services.picks.latest()
     votes = services.feedback.votes(saved.run_at) if saved else {}
+    job = services.jobs.latest(RECOMMEND)
+    failed = job is not None and job.status == "failed" and job.error != REPLACED
     return MyPicks(
         run_at=saved.run_at.isoformat() if saved else None,
         model=saved.run.model if saved and saved.run else None,
@@ -44,6 +49,7 @@ def my_picks(services: ServicesDep) -> MyPicks:
         ],
         feedback=services.feedback.summary(),
         by_model=services.feedback.by_model(),
+        last_error=job.error if job and failed else None,
     )
 
 

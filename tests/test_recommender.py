@@ -1,6 +1,7 @@
 """The agent loop against a scripted fake API: no network, no key, no cost."""
 
 import json
+from functools import partial
 from typing import Any
 
 import anthropic
@@ -124,7 +125,10 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
     from fastapi.testclient import TestClient
 
     from bookfinder.config import settings
+    from bookfinder.jobs import handle_recommend
     from bookfinder.main import app
+    from bookfinder.services import RECOMMEND
+    from bookfinder.worker import work_once
 
     monkeypatch.setattr(settings, "database_url", None)
     monkeypatch.setattr(settings, "api_key", "secret")
@@ -140,7 +144,13 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
         app.state.services.anthropic = fake_client([])
         assert client.post("/recommend").status_code == 401  # needs the key
         res = client.post("/recommend", headers=key)
-        assert res.status_code == 200, res.text
+        assert res.status_code == 202, res.text  # queued: the request doesn't wait for Claude
+        assert client.post("/recommend", headers=key).json()["id"] == res.json()["id"]
+        services = app.state.services
+        assert work_once(services.jobs, RECOMMEND, partial(handle_recommend, services), print)
+        job = client.get(f"/recommend/jobs/{res.json()['id']}", headers=key).json()
+        assert job["status"] == "done"
+        assert job["picks"] == ["Klara and the Sun", "Jonathan Strange & Mr Norrell"]
         shelf = client.get("/api/shelf").json()
         picks = shelf["picks"]
         run = shelf["pick_run"]
@@ -149,27 +159,3 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
         assert run["dropped_already_read"] == ["Piranesi (Special Edition)"]
         assert [p["title"] for p in picks] == ["Klara and the Sun", "Jonathan Strange & Mr Norrell"]
         assert picks[0]["reason"].startswith("Same quiet ache")
-
-
-def test_picks_run_only_after_a_new_book() -> None:
-    from datetime import UTC, datetime, timedelta
-
-    from bookfinder.jobs import picks_due
-    from bookfinder.storage.picks import SavedPicks
-    from bookfinder.storage.reading_log import FinishedBook
-
-    now = datetime(2026, 12, 22, 12, tzinfo=UTC)
-
-    def book(logged: datetime) -> FinishedBook:
-        return FinishedBook(
-            id=1, title="Dune", author="Frank Herbert", finished_on=logged.date(), created_at=logged
-        )
-
-    saved = SavedPicks(run_at=now - timedelta(days=3), picks=[])
-    old, new = book(now - timedelta(days=10)), book(now - timedelta(hours=2))
-    assert not picks_due(saved, [], now, 1)  # empty log
-    assert picks_due(None, [old], now, 1)  # first run
-    assert not picks_due(saved, [old], now, 1)  # nothing new: no run, no cost
-    assert picks_due(saved, [old, new], now, 1)  # a new book since the last picks
-    recent = SavedPicks(run_at=now - timedelta(hours=5), picks=[])
-    assert not picks_due(recent, [book(now - timedelta(hours=1))], now, 1)  # wait a day

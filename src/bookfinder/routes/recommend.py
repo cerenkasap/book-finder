@@ -1,26 +1,50 @@
-"""Run the recommender agent on demand (it also runs by itself after a new book)."""
+"""Ask the recommender for new picks (it also runs by itself after a new book).
+
+The run takes a minute or two, so the request only queues a job and returns at once.
+The page then asks how the job is going.
+"""
 
 from __future__ import annotations
 
-import anthropic
-from fastapi import APIRouter, HTTPException
+from datetime import datetime
 
-from bookfinder.agent.recommender import RunResult
-from bookfinder.jobs import run_recommender
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
 from bookfinder.routes.deps import Private, ServicesDep
+from bookfinder.services import RECOMMEND
+from bookfinder.storage.job_queue import Job, JobStatus
 
 router = APIRouter(tags=["recommender"])
 
 
-@router.post("/recommend", response_model=RunResult, dependencies=Private)
-def recommend_now(services: ServicesDep) -> RunResult:
+class JobView(BaseModel):
+    id: int
+    status: JobStatus
+    attempts: int
+    run_at: datetime
+    error: str | None
+    picks: list[str]  # titles, once Claude has answered
+
+    @classmethod
+    def of(cls, job: Job) -> JobView:
+        picks = (job.result or {}).get("picks", [])
+        return cls(id=job.id, status=job.status, attempts=job.attempts, run_at=job.run_at,
+                   error=job.error, picks=[p["title"] for p in picks])  # fmt: skip
+
+
+@router.post("/recommend", response_model=JobView, status_code=202, dependencies=Private)
+def recommend_now(services: ServicesDep) -> JobView:
+    """Joins the run in progress, if there is one, so pressing twice never pays twice."""
     if services.anthropic is None:
         raise HTTPException(status_code=503, detail="Set ANTHROPIC_API_KEY to enable picks")
-    try:
-        return run_recommender(services)
-    except anthropic.APIStatusError as exc:
-        raise HTTPException(status_code=502, detail=f"Claude API error: {exc.message}") from exc
-    except anthropic.APIConnectionError as exc:
-        raise HTTPException(status_code=502, detail="Couldn't reach the Claude API") from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    running = services.jobs.active(RECOMMEND)
+    return JobView.of(running or services.jobs.enqueue(RECOMMEND, dedupe_key=RECOMMEND))
+
+
+@router.get("/recommend/jobs/{job_id}", response_model=JobView, dependencies=Private)
+def job_status(job_id: int, services: ServicesDep) -> JobView:
+    job = services.jobs.get(job_id)
+    if job is None or job.kind != RECOMMEND:
+        raise HTTPException(status_code=404, detail="No such job")
+    return JobView.of(job)

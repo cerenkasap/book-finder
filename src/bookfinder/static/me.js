@@ -242,14 +242,34 @@ $("sync-btn").onclick = () => doSync(false);
 $("full-sync").onclick = () => { $("menu").hidden = true; doSync(true); };
 $("recommend-now").onclick = async () => {
   $("menu").hidden = true;
-  toast("Claude is reading your shelf… this takes a minute or two");
   try {
     const res = await api("/recommend", { method: "POST" });
-    const body = await res.json();
-    toast(res.ok ? `New picks: ${body.picks.map((p) => p.title).join(", ")}` : `Couldn't get picks: ${body.detail}`);
-    if (res.ok) loadPicks().catch(() => {});
+    const job = await res.json();
+    if (!res.ok) { toast(`Couldn't get picks: ${job.detail}`); return; }
+    toast("Claude is reading your shelf… this takes a minute or two");
+    followJob(job.id);
   } catch (_) { /* locked */ }
 };
+// The run happens in the background: ask how it's going until it ends.
+async function followJob(id) {
+  clearTimeout(followJob.timer);
+  try {
+    const res = await api(`/recommend/jobs/${id}`);
+    const job = await res.json();
+    if (res.ok && job.status === "done") {
+      toast(job.picks.length ? `New picks: ${job.picks.join(", ")}` : "Claude found no new picks this time");
+      loadPicks().catch(() => {});
+      return;
+    }
+    if (res.ok && job.status === "failed") {
+      toast(`Couldn't get picks: ${job.error}`);
+      loadPicks().catch(() => {});
+      return;
+    }
+  } catch (e) { if (e.message === "locked") return; /* offline or restarting: keep asking */ }
+  followJob.timer = setTimeout(() => followJob(id), 4000);
+}
+
 // ---------- Claude's picks, with my 👍/👎 ----------
 function rateText(f) {
   if (f.liked_rate == null) return "Rate them to track how good the picks are";
@@ -259,7 +279,9 @@ async function loadPicks() {
   const res = await api("/picks");
   if (!res.ok) return;
   const data = await res.json();
-  $("picks").hidden = data.picks.length === 0;
+  $("picks").hidden = data.picks.length === 0 && !data.last_error;
+  $("picks-error").hidden = !data.last_error;
+  $("picks-error").textContent = data.last_error ? `The last run failed: ${data.last_error}` : "";
   $("picks-rate").textContent = rateText(data.feedback);
   $("picks-list").replaceChildren(...data.picks.map((p) => {
     const row = document.createElement("div"); row.className = "pick";

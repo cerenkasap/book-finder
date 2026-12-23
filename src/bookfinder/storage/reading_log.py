@@ -13,9 +13,10 @@ Two ways a book gets in:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Literal, LiteralString, Protocol, cast
+from typing import Any, Literal, LiteralString, Protocol, cast
 
 import psycopg
 import psycopg.errors
@@ -23,6 +24,10 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
 Source = Literal["api", "form", "hardcover"]
+
+# Called for each new book, inside the same transaction (None in memory). If it fails, the
+# book isn't saved either, so a book can never be logged without its job.
+OnNewBook = Callable[[psycopg.Connection[Any] | None], object]
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
@@ -81,7 +86,8 @@ class ReadingLog(Protocol):
 
 
 class InMemoryReadingLog:
-    def __init__(self) -> None:
+    def __init__(self, on_new_book: OnNewBook | None = None) -> None:
+        self.on_new_book = on_new_book
         self._rows: dict[tuple[str, str, date], FinishedBook] = {}
         self._by_hardcover: dict[int, tuple[str, str, date]] = {}
         self._cursors: dict[str, datetime] = {}
@@ -96,6 +102,8 @@ class InMemoryReadingLog:
         self._rows[key] = row
         if book.hardcover_id is not None:
             self._by_hardcover[book.hardcover_id] = key
+        if self.on_new_book:
+            self.on_new_book(None)
         return row, True
 
     def upsert_synced(self, book: FinishedBookIn) -> bool:
@@ -148,8 +156,9 @@ class PostgresReadingLog:
     """One short-lived connection per call. Fine for a personal app; swap in a
     psycopg_pool.ConnectionPool if traffic ever grows."""
 
-    def __init__(self, url: str) -> None:
+    def __init__(self, url: str, on_new_book: OnNewBook | None = None) -> None:
         self.url = url
+        self.on_new_book = on_new_book
 
     def init_schema(self) -> None:
         with psycopg.connect(self.url) as conn:
@@ -165,6 +174,8 @@ class PostgresReadingLog:
                 book.model_dump(),
             ).fetchone()
             if row is not None:
+                if self.on_new_book:
+                    self.on_new_book(conn)
                 return FinishedBook(**row), True
             existing = cur.execute(
                 """
@@ -203,8 +214,11 @@ class PostgresReadingLog:
                 """,
                 book.model_dump(),
             ).fetchone()
-        # xmax = 0 only for a freshly inserted row: a standard Postgres upsert trick.
-        return bool(row and row[0])
+            # xmax = 0 only for a freshly inserted row: a standard Postgres upsert trick.
+            created = bool(row and row[0])
+            if created and self.on_new_book:
+                self.on_new_book(conn)
+        return created
 
     def _link_manual_row(self, book: FinishedBookIn) -> None:
         with psycopg.connect(self.url) as conn:
