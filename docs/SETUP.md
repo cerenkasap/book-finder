@@ -112,7 +112,7 @@ seconds and cost (set `BOOKFINDER_RECOMMENDER_PRICE_IN`, `_OUT`, `_CACHE_READ` a
 `_CACHE_WRITE` to show cost; without the cache prices, cached runs show no cost). It lists
 counts and titles only, never your private notes.
 
-The prompt lives in `prompts/recommender_v3.txt` (other versions are kept for comparison; `BOOKFINDER_RECOMMENDER_PROMPT` picks one). To turn it on, set `ANTHROPIC_API_KEY` in
+The prompt lives in `prompts/recommender_v4.txt` (other versions are kept for comparison; `BOOKFINDER_RECOMMENDER_PROMPT` picks one). To turn it on, set `ANTHROPIC_API_KEY` in
 `.env` (on your own computer you can use `ant auth login` instead, ant CLI:
 https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart). The model is one
 setting, `BOOKFINDER_RECOMMENDER_MODEL`; the [backtest](EVALS.md) compares models on your own
