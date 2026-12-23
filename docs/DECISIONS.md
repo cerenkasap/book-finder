@@ -114,3 +114,10 @@ Write one short entry per decision: what, why, what breaks at scale.
   of loose attributes, so the type checker covers it. The pages' CSS and JS moved out of
   the HTML. Every test passed before and after the move, with the search eval unchanged
   at 0.857, which is the point of having them.
+
+- **New synced fields backfill themselves once.** Genres were added after most books had
+  been synced, and the sync only fetches books that changed on Hardcover, so 0 of 172
+  books on the live shelf had genres. Instead of a manual migration step, the sync keeps a
+  small "fields version" marker: when the code starts storing a new field, the next sync
+  re-reads the whole history once, then goes back to incremental. One extra page of
+  requests, no deploy-day checklist.

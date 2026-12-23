@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
@@ -66,6 +66,11 @@ query FinishedBooks($userId: Int!, $since: timestamptz!, $limit: Int!, $offset: 
 """
 
 EPOCH = "1970-01-01T00:00:00Z"
+
+# A one-time full re-read whenever the sync starts storing a new field. Incremental syncs
+# only fetch rows changed on Hardcover, so without this, books synced before the field
+# existed would never get it. Bump the version when adding a field. v2: genres.
+FIELDS_MARKER = f"{SOURCE}:fields-v2"
 
 # Catalog search (needs the read:catalog:data scope). Hardcover returns a search-engine
 # blob in `results`; we read results.hits[].document defensively.
@@ -187,7 +192,13 @@ def _rating(value: Any) -> int | None:
 
 
 def _genres(value: Any, limit: int = 3) -> list[str]:
-    """cached_tags(path: "Genre") is a list of {"tag": "Fiction", ...}, most-voted first."""
+    """cached_tags(path: "Genre") is a list of {"tag": "Fiction", ...}, most-voted first.
+
+    Also accepts the whole cached_tags object ({"Genre": [...], "Mood": [...]}), in case
+    the path argument is ever ignored.
+    """
+    if isinstance(value, dict):
+        value = value.get("Genre")
     out: list[str] = []
     for item in value or []:
         name = item.get("tag") if isinstance(item, dict) else item
@@ -230,7 +241,8 @@ def to_finished_book(row: dict[str, Any]) -> FinishedBookIn | None:
 
 def sync(client: HardcoverClient, log: ReadingLog, *, full: bool = False) -> SyncResult:
     """full=True ignores the cursor and re-reads everything (e.g. after adding a column)."""
-    cursor = None if full else log.get_cursor(SOURCE)
+    backfill = log.get_cursor(FIELDS_MARKER) is None
+    cursor = None if full or backfill else log.get_cursor(SOURCE)
     since = cursor.isoformat() if cursor else EPOCH
     rows = client.finished_since(client.user_id(), since)
     created = updated = skipped = 0
@@ -247,6 +259,8 @@ def sync(client: HardcoverClient, log: ReadingLog, *, full: bool = False) -> Syn
     newest = max((datetime.fromisoformat(r["updated_at"]) for r in rows), default=None)
     if newest is not None:
         log.set_cursor(SOURCE, newest)
+    if backfill:
+        log.set_cursor(FIELDS_MARKER, datetime.now(UTC))
     result = SyncResult(fetched=len(rows), created=created, updated=updated, skipped=skipped)
     logger.info("hardcover sync %s", result.model_dump())
     return result
