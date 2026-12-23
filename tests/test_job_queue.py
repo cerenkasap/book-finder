@@ -23,6 +23,7 @@ from bookfinder.config import settings
 from bookfinder.jobs import LocalWebApp
 from bookfinder.services import Services, ask_for_picks_on_new_book
 from bookfinder.storage.job_queue import (
+    NOTIFY,
     RECOMMEND,
     REPLACED,
     InMemoryJobQueue,
@@ -91,7 +92,7 @@ def test_waiting_jobs_are_shared_but_a_running_one_is_not(queue: JobQueue) -> No
 
 
 def test_notifications_without_a_key_are_never_merged(queue: JobQueue) -> None:
-    assert queue.enqueue("notify").id != queue.enqueue("notify").id
+    assert queue.enqueue(NOTIFY).id != queue.enqueue(NOTIFY).id
 
 
 def test_only_one_worker_gets_a_job(queue: JobQueue) -> None:
@@ -246,7 +247,10 @@ def paid_runs(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[int]]:
 
 def make_handler(queue: JobQueue, picks: Any) -> Any:
     services = SimpleNamespace(
-        picks=picks, reading_log=InMemoryReadingLog(), suggestions=InMemorySuggestionStore()
+        jobs=queue,
+        picks=picks,
+        reading_log=InMemoryReadingLog(),
+        suggestions=InMemorySuggestionStore(),
     )
     web = LocalWebApp(cast(Services, services))
     return recommend_job.recommend_handler(queue, web, cast(Any, object()), None)
@@ -363,15 +367,15 @@ def test_a_book_and_its_job_are_saved_together_or_not_at_all() -> None:
 
 def test_overdue_spots_a_missing_worker(queue: JobQueue) -> None:
     late = timedelta(minutes=15)
-    assert not queue.overdue(late)
+    assert not queue.overdue(RECOMMEND, late)
     job = ask(queue)
-    assert not queue.overdue(late)  # just asked
+    assert not queue.overdue(RECOMMEND, late)  # just asked
     change(queue, job.id, run_at=PAST)
-    assert queue.overdue(late)
+    assert queue.overdue(RECOMMEND, late)
     claimed(queue)
-    assert not queue.overdue(late)  # someone has it
+    assert not queue.overdue(RECOMMEND, late)  # someone has it
     change(queue, job.id, lease_until=PAST)
-    assert queue.overdue(late)  # and then died
+    assert queue.overdue(RECOMMEND, late)  # and then died
 
 
 @needs_postgres
@@ -386,6 +390,7 @@ def test_the_workers_login_can_use_jobs_and_nothing_else() -> None:
     worker = PostgresJobQueue(worker_url)
     ask(PostgresJobQueue(URL))
     job = claimed(worker)
+    assert worker.enqueue(NOTIFY).kind == NOTIFY  # the recommender reports failures
     assert worker.renew(job) and worker.save_result(job, {"picks": []}) and worker.complete(job)
     for private in ("finished_books", "suggestions", "picks"):
         with (

@@ -10,6 +10,7 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel
 
 from bookfinder.agent.recommender import Pick, RunResult
+from bookfinder.storage.job_queue import AlsoDo
 
 
 class SavedPicks(BaseModel):
@@ -20,9 +21,16 @@ class SavedPicks(BaseModel):
 
 class PickStore(Protocol):
     def replace(
-        self, picks: list[Pick], run: RunResult | None = None, *, job_id: int | None = None
+        self,
+        picks: list[Pick],
+        run: RunResult | None = None,
+        *,
+        job_id: int | None = None,
+        also: AlsoDo | None = None,
     ) -> SavedPicks:
-        """Swap in a new list. Repeating it with the same job_id changes nothing."""
+        """Swap in a new list. Repeating it with the same job_id changes nothing.
+
+        also: runs in the same transaction, only when the list really is new."""
         ...
 
     def latest(self) -> SavedPicks | None: ...
@@ -34,11 +42,18 @@ class InMemoryPickStore:
         self._job_id: int | None = None
 
     def replace(
-        self, picks: list[Pick], run: RunResult | None = None, *, job_id: int | None = None
+        self,
+        picks: list[Pick],
+        run: RunResult | None = None,
+        *,
+        job_id: int | None = None,
+        also: AlsoDo | None = None,
     ) -> SavedPicks:
         if self._saved and job_id is not None and job_id == self._job_id:
             return self._saved
         self._job_id = job_id
+        if also:
+            also(None)
         self._saved = SavedPicks(run_at=datetime.now(UTC), picks=list(picks), run=run)
         return self._saved
 
@@ -51,7 +66,12 @@ class PostgresPickStore:
         self.url = url  # schema is created by PostgresReadingLog.init_schema
 
     def replace(
-        self, picks: list[Pick], run: RunResult | None = None, *, job_id: int | None = None
+        self,
+        picks: list[Pick],
+        run: RunResult | None = None,
+        *,
+        job_id: int | None = None,
+        also: AlsoDo | None = None,
     ) -> SavedPicks:
         run_at = datetime.now(UTC)
         with psycopg.connect(self.url) as conn, conn.transaction():
@@ -78,6 +98,8 @@ class PostgresPickStore:
                     """,
                     (run_at, i, p.title, p.author, p.reason, None),  # column kept for old rows
                 )
+            if also:
+                also(conn)
         return SavedPicks(run_at=run_at, picks=list(picks), run=run)
 
     def latest(self) -> SavedPicks | None:

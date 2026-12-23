@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from bookfinder.config import settings
 from bookfinder.routes.deps import ServicesDep
 from bookfinder.search import Book
+from bookfinder.storage.job_queue import NOTIFY, RECOMMEND
 
 router = APIRouter(tags=["search"])
 
@@ -33,11 +34,12 @@ def health() -> dict[str, str]:
 
 @router.get("/health/jobs")
 def jobs_health(services: ServicesDep, response: Response) -> dict[str, str]:
-    """503 when work is due but nobody takes it, e.g. the recommender service is down.
+    """503 when work is due but nobody takes it, e.g. the recommender or the notifier is down.
 
-    The website looks fine without the recommender, so /health alone would never show this.
+    The website looks fine without them, so /health alone would never show this.
     """
-    if services.recommender_on and services.jobs.overdue(OVERDUE):
+    kinds = [NOTIFY] + ([RECOMMEND] if services.recommender_on else [])
+    if any(services.jobs.overdue(kind, OVERDUE) for kind in kinds):
         response.status_code = 503
         return {"status": "stuck"}
     return {"status": "ok"}

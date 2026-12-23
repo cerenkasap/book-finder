@@ -18,6 +18,8 @@ import psycopg
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
+from bookfinder.storage.job_queue import AlsoDo
+
 Status = Literal["pending", "approved", "dismissed"]
 
 
@@ -54,7 +56,10 @@ class Suggestion(BaseModel):
 
 
 class SuggestionStore(Protocol):
-    def add(self, s: SuggestionIn) -> Suggestion: ...
+    def add(self, s: SuggestionIn, also: AlsoDo | None = None) -> Suggestion:
+        """also: runs in the same transaction."""
+        ...
+
     def by_status(self, status: Status, limit: int = 100) -> list[Suggestion]: ...
     def set_status(self, id: int, status: Status) -> bool: ...
     def missing_details(self, limit: int = 20) -> list[Suggestion]: ...
@@ -65,7 +70,7 @@ class InMemorySuggestionStore:
     def __init__(self) -> None:
         self._rows: dict[int, Suggestion] = {}
 
-    def add(self, s: SuggestionIn) -> Suggestion:
+    def add(self, s: SuggestionIn, also: AlsoDo | None = None) -> Suggestion:
         row = Suggestion(
             id=len(self._rows) + 1,
             status="pending",
@@ -73,6 +78,8 @@ class InMemorySuggestionStore:
             **s.model_dump(exclude={"website"}),
         )
         self._rows[row.id] = row
+        if also:
+            also(None)
         return row
 
     def by_status(self, status: Status, limit: int = 100) -> list[Suggestion]:
@@ -99,7 +106,7 @@ class PostgresSuggestionStore:
     def __init__(self, url: str) -> None:
         self.url = url  # schema is created by PostgresReadingLog.init_schema
 
-    def add(self, s: SuggestionIn) -> Suggestion:
+    def add(self, s: SuggestionIn, also: AlsoDo | None = None) -> Suggestion:
         with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             row = cur.execute(
                 """
@@ -108,6 +115,8 @@ class PostgresSuggestionStore:
                 """,
                 s.model_dump(exclude={"website"}),
             ).fetchone()
+            if also:
+                also(conn)
         assert row is not None
         return Suggestion(**row)
 

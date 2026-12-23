@@ -13,6 +13,9 @@ services:
   recommender:
     restart: unless-stopped
 
+  notifier:
+    restart: unless-stopped
+
   db:
     ports: !reset []
     restart: unless-stopped

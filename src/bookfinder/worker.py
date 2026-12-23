@@ -8,6 +8,7 @@ exception means "try again later".
 from __future__ import annotations
 
 import logging
+import signal
 import threading
 from collections.abc import Callable
 from datetime import timedelta
@@ -16,8 +17,9 @@ from bookfinder.storage.job_queue import LEASE, MAX_ATTEMPTS, REPLACED, Job, Job
 
 logger = logging.getLogger("bookfinder.worker")
 
-# Wait before the 2nd and 3rd attempt. Growing gaps give a struggling service time to recover.
-BACKOFF = (timedelta(minutes=1), timedelta(minutes=10))
+# Wait before the 2nd, 3rd and later attempts. Growing gaps give a struggling service time to
+# recover; the last one repeats.
+BACKOFF = (timedelta(minutes=1), timedelta(minutes=10), timedelta(hours=1))
 RENEW_EVERY = LEASE / 5
 
 Handler = Callable[[Job], None]
@@ -62,7 +64,7 @@ def work_once(
         logger.warning("job lost id=%d: another worker has it", job.id)
     except Exception as exc:
         logger.exception("job error id=%d attempt=%d", job.id, job.attempts)
-        give_up = isinstance(exc, PermanentError) or job.attempts >= MAX_ATTEMPTS
+        give_up = isinstance(exc, PermanentError) or job.attempts >= MAX_ATTEMPTS[kind]
         retry_in = None if give_up else BACKOFF[min(job.attempts, len(BACKOFF)) - 1]
         ended = queue.retry_or_fail(job, str(exc)[:300] or type(exc).__name__, retry_in)
         if ended is not None and ended.status == "failed" and ended.error != REPLACED:
@@ -84,6 +86,7 @@ def work_forever(
     poll_seconds: float = 5,
 ) -> None:
     """Nothing that goes wrong in one round may end the loop: log it and carry on."""
+    logger.info("waiting for jobs kind=%s", kind)
     while not stop.is_set():
         try:
             worked = work_once(queue, kind, handler, on_failed)
@@ -92,3 +95,34 @@ def work_forever(
             worked = False
         if not worked:
             stop.wait(poll_seconds)
+    logger.info("stopped kind=%s", kind)
+
+
+def stop_on_sigterm() -> threading.Event:
+    """For a worker with its own process. On a deploy Docker sends SIGTERM: finish the job in
+    hand, then leave."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    return stop
+
+
+def start_worker_thread(
+    queue: JobQueue,
+    kind: str,
+    handler: Handler,
+    on_failed: Callable[[Job], None],
+    stop: threading.Event,
+) -> None:
+    """A worker inside another process, when it has no service of its own.
+
+    A daemon thread: a restart doesn't wait for it. A job cut off this way is retried.
+    """
+    threading.Thread(
+        target=work_forever,
+        args=(queue, kind, handler, on_failed, stop),
+        name=f"{kind}-worker",
+        daemon=True,
+    ).start()

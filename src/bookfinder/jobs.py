@@ -11,15 +11,14 @@ import asyncio
 import logging
 import threading
 from datetime import UTC, datetime
-
-import anthropic
+from functools import partial
 
 from bookfinder.agent.recommender import RunResult
 from bookfinder.config import settings
 from bookfinder.integrations.book_details import enrich_suggestions
 from bookfinder.integrations.covers import fill_spine_colors
 from bookfinder.integrations.hardcover import HardcoverClient, SyncResult, ping_heartbeat, sync
-from bookfinder.integrations.notify import push
+from bookfinder.integrations.notify import Push, log_undelivered, queue_push, send_push
 from bookfinder.library import LoggedBook
 from bookfinder.recommend_job import (
     FriendsBook,
@@ -28,10 +27,10 @@ from bookfinder.recommend_job import (
     tell_me_it_failed,
 )
 from bookfinder.services import Services, SyncStatus
-from bookfinder.storage.job_queue import RECOMMEND
+from bookfinder.storage.job_queue import NOTIFY, RECOMMEND
 from bookfinder.storage.reading_log import ReadingLog
 from bookfinder.storage.suggestions import SuggestionStore
-from bookfinder.worker import work_forever
+from bookfinder.worker import start_worker_thread
 
 logger = logging.getLogger("bookfinder.jobs")
 
@@ -110,25 +109,22 @@ class LocalWebApp:
         )
 
     def deliver(self, job_id: int, result: RunResult) -> None:
-        self.services.picks.replace(result.picks, result, job_id=job_id)
-        if result.picks:
-            titles = "\n".join(f"{p.title} by {p.author}" for p in result.picks)
-            push("New picks for you 📚", titles)
+        titles = "\n".join(f"{p.title} by {p.author}" for p in result.picks)
+        news = Push(title="New picks for you 📚", message=titles)
+        self.services.picks.replace(
+            result.picks,
+            result,
+            job_id=job_id,
+            also=lambda conn: queue_push(self.services.jobs, news, conn) if titles else None,
+        )
 
 
-def start_recommend_worker(
-    services: Services, client: anthropic.Anthropic, stop: threading.Event
-) -> threading.Thread:
-    """Run recommend jobs inside the web app, when there is no separate recommender service.
-
-    A daemon thread: a restart doesn't wait for it. A job cut off this way is retried.
-    """
-    handler = recommend_handler(services.jobs, LocalWebApp(services), client, services.hardcover)
-    thread = threading.Thread(
-        target=work_forever,
-        args=(services.jobs, RECOMMEND, handler, tell_me_it_failed, stop),
-        name="recommend-worker",
-        daemon=True,
-    )
-    thread.start()
-    return thread
+def start_local_workers(services: Services, stop: threading.Event) -> None:
+    """Take the jobs that have no service of their own, so the app also works by itself."""
+    queue = services.jobs
+    if services.anthropic is not None:
+        web = LocalWebApp(services)
+        handler = recommend_handler(queue, web, services.anthropic, services.hardcover)
+        start_worker_thread(queue, RECOMMEND, handler, partial(tell_me_it_failed, queue), stop)
+    if not settings.notifier_service:
+        start_worker_thread(queue, NOTIFY, send_push, log_undelivered, stop)

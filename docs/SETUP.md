@@ -134,7 +134,7 @@ curl -fsSL https://raw.githubusercontent.com/cerenkasap/book-finder/main/deploy/
 ~/book-finder/deploy/deploy.sh
 ```
 
-This runs the web app, the recommender, Postgres and Caddy (automatic HTTPS on
+This runs the web app, the recommender, the notifier, Postgres and Caddy (automatic HTTPS on
 `<ip>.sslip.io`). The script creates the secrets the services use between themselves
 (`BOOKFINDER_SERVICE_KEY`, `BOOKFINDER_JOBS_DB_PASSWORD`) and keeps them in `.env`. There is a
 nightly `pg_dump` backup. Monitoring runs elsewhere on purpose: see [`monitoring/`](../monitoring/README.md).

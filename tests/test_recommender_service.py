@@ -118,7 +118,7 @@ def test_health_shows_when_nobody_takes_the_jobs(
     web: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert web.get("/health/jobs").json() == {"status": "ok"}
-    monkeypatch.setattr(queue_of(web), "overdue", lambda by: True)
+    monkeypatch.setattr(queue_of(web), "overdue", lambda kind, by: kind == RECOMMEND)
     stuck = web.get("/health/jobs")
     assert stuck.status_code == 503 and stuck.json() == {"status": "stuck"}
     assert web.get("/health").status_code == 200  # the site itself is fine

@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     recommender_price_cache_write: float | None = None
     # Services. True on the web app when a separate recommender service takes the jobs.
     recommender_service: bool = False
+    # True on the web app when a separate notification service sends the pushes.
+    notifier_service: bool = False
     # Shared by the web app and the recommender, for /internal. Unset = /internal is closed.
     service_key: str | None = None
     # Password for the `bookfinder_jobs` login, which can use the jobs table and nothing else.

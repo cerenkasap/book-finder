@@ -14,6 +14,7 @@ services:
       # key. It only needs to know whether there is one.
       ANTHROPIC_API_KEY: ""
       BOOKFINDER_RECOMMENDER_SERVICE: ${ANTHROPIC_API_KEY:+true}
+      BOOKFINDER_NOTIFIER_SERVICE: "true"
       BOOKFINDER_SERVICE_KEY: ${BOOKFINDER_SERVICE_KEY:-local-dev-only}
       BOOKFINDER_JOBS_DB_PASSWORD: ${BOOKFINDER_JOBS_DB_PASSWORD:-local-dev-only}
     depends_on:
@@ -38,8 +39,6 @@ services:
       BOOKFINDER_WEB_URL: http://api:8000
       # No value: passed on from .env when set there, left out otherwise.
       BOOKFINDER_HARDCOVER_TOKEN:
-      BOOKFINDER_NTFY_TOPIC:
-      BOOKFINDER_NTFY_SERVER:
       BOOKFINDER_RECOMMENDER_MODEL:
       BOOKFINDER_RECOMMENDER_EFFORT:
       BOOKFINDER_RECOMMENDER_PROMPT:
@@ -48,6 +47,19 @@ services:
     stop_grace_period: 3m
     depends_on:
       api: # it creates the jobs table and the login
+        condition: service_healthy
+
+  # Takes "notify" jobs and pings your phone. The only container that sends to ntfy.
+  notifier:
+    build: .
+    command: ["python", "-m", "bookfinder.notifier_service"]
+    environment:
+      BOOKFINDER_DATABASE_URL: postgresql://bookfinder_jobs:${BOOKFINDER_JOBS_DB_PASSWORD:-local-dev-only}@db:5432/bookfinder
+      BOOKFINDER_NTFY_TOPIC:
+      BOOKFINDER_NTFY_SERVER:
+    stop_grace_period: 30s
+    depends_on:
+      api:
         condition: service_healthy
 
   # Postgres. Locally and on the Oracle VM (see docker-compose.prod.yml).

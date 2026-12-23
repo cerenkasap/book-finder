@@ -4,7 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from bookfinder.config import settings
+from bookfinder.integrations.notify import Push
 from bookfinder.main import app
+from bookfinder.routes import suggestions
 from bookfinder.storage.suggestions import RateLimiter
 
 STONER = {
@@ -183,13 +185,11 @@ def test_spine_colors_fill_from_covers(client: TestClient) -> None:
 def test_suggestion_push_opens_the_private_page(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import bookfinder.routes.suggestions as routes
-
-    sent: list[dict[str, object]] = []
-    monkeypatch.setattr(routes, "push", lambda title, message, **kw: sent.append(kw))
+    queued: list[Push] = []
+    monkeypatch.setattr(suggestions, "queue_push", lambda queue, push, conn: queued.append(push))
     client.post(
         "/api/suggestions",
         json={"title": "Piranesi", "suggested_by": "Ada"},
         headers={"host": "books.example.com", "x-forwarded-for": "203.0.113.9"},
     )
-    assert sent == [{"click": "https://books.example.com/me"}]  # / now goes to the shelf
+    assert [p.click for p in queued] == ["https://books.example.com/me"]  # / now goes to the shelf
