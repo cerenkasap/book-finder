@@ -5,7 +5,8 @@ score the picks with the free checks in recs_metrics.py. Every prompt sees the s
 windows, so differences are compared pair by pair.
 
 This calls the Claude API, so it costs money. --max-cost stops before the next run could go
-over the limit. Runs are saved to evals/runs/, so scoring them again costs nothing.
+over the limit. Runs are saved to evals/runs/, so scoring them again costs nothing. If a
+comparison is interrupted, pass the same file to --out: finished runs are kept, not repaid.
     ant auth login   # or set ANTHROPIC_API_KEY
     BOOKFINDER_API_KEY=... uv run python evals/run_recs_eval.py \
         --api https://books.cerenkasap.ca --prompts recommender_v3 recommender_v4 \
@@ -113,6 +114,29 @@ def run_once(
     }
 
 
+def finished_runs(
+    out: Path, splits: Sequence[tuple[Sequence[LoggedBook], Sequence[LoggedBook]]]
+) -> list[dict[str, Any]]:
+    """Runs already saved in this file, so an interrupted comparison can carry on.
+
+    A book logged since then moves every window, and old and new runs would no longer be a
+    fair pair, so that is an error and not a silent mix.
+    """
+    if not out.exists():
+        return []
+    rows = []
+    for number, line in enumerate(out.read_text().splitlines(), start=1):
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            raise SystemExit(f"{out} line {number} is cut off: remove it, then resume") from None
+    for r in rows:
+        w = r["window"]
+        if w >= len(splits) or r["hidden"] != [b.title for b in splits[w][1]]:
+            raise SystemExit(f"{out} used a different reading log or windows: can't continue it")
+    return rows
+
+
 def mean(values: Sequence[float | None]) -> float | None:
     known = [v for v in values if v is not None]
     return statistics.mean(known) if known else None
@@ -168,7 +192,7 @@ def main() -> int:
     parser.add_argument("--price-cache-read", type=float, required=True, help="$ per million")
     parser.add_argument("--price-cache-write", type=float, required=True, help="$ per million")
     parser.add_argument("--max-cost", type=float, required=True, help="stop before this many $")
-    parser.add_argument("--out", type=Path, help="default: evals/runs/<time>.jsonl")
+    parser.add_argument("--out", type=Path, help="new file, or one to continue")
     args = parser.parse_args()
 
     if not settings.hardcover_token:
@@ -183,11 +207,16 @@ def main() -> int:
     out = args.out or ROOT / "evals" / "runs" / f"{datetime.now(UTC):%Y%m%d-%H%M%S}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    rows: list[dict[str, Any]] = []
+    rows = finished_runs(out, splits)
+    done = {(r["rep"], r["window"], r["prompt"]) for r in rows}
+    if rows:
+        print(f"continuing {out}: {len(rows)} runs already done")
     errors = 0
     # Prompts take turns inside each window, so stopping early still leaves fair pairs.
     plan = [(i, w, p) for i in range(args.runs) for w in range(len(splits)) for p in args.prompts]
     for rep, w, prompt in plan:
+        if (rep, w, prompt) in done:
+            continue
         spent = sum(r["cost_usd"] for r in rows)
         priciest = max((r["cost_usd"] for r in rows), default=0.0)
         if spent + priciest > args.max_cost:

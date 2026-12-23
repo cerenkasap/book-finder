@@ -140,9 +140,14 @@ touched. It needs `BOOKFINDER_RECOMMENDER_PRICE_IN`, `_OUT`, `_CACHE_READ` and
 prices are dollars per million tokens for the judge model (Claude Haiku 5.5 by default).
 
 ```bash
-JUDGE_PRICE_IN=0.10 JUDGE_PRICE_OUT=0.50 ~/book-finder/deploy/run-evals.sh \
-  --prompts recommender_v3 recommender_v4 --max-cost 1.30
+cd ~/book-finder
+JUDGE_PRICE_IN=0.10 JUDGE_PRICE_OUT=0.50 nohup ./deploy/run-evals.sh \
+  --prompts recommender_v3 recommender_v4 --max-cost 1.30 > ~/eval.log 2>&1 &
+tail -f ~/eval.log   # Ctrl+C stops watching, not the eval
 ```
+
+`nohup` keeps it going if the SSH connection drops. If it did stop halfway, run the same
+command with `RESUME=latest` in front: finished runs are kept and not paid for again.
 
 `--max-cost` covers the agent runs; the judge adds a few cents. Runs are saved in
 `evals/runs/`, which Git ignores because they hold private notes. What the checks mean is in
