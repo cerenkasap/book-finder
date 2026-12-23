@@ -8,8 +8,8 @@ Write one short entry per decision: what, why, what breaks at scale.
 - **Eval gate in CI.** Search quality is a tested behavior, not a vibe.
 - **Prices from config, never hardcoded.** They change.
 - **Postgres + pgvector, hosted on Neon.** A reading log is a small table (book, date,
-  rating), so relational fits. pgvector keeps recommendations in the same database
-  instead of adding a vector store. Neon over Supabase: plain Postgres with nothing
+  rating), so relational fits. pgvector (not used yet) would keep embeddings in the same
+  database instead of adding a vector store. Neon over Supabase: plain Postgres with nothing
   unused bundled, and free projects scale to zero instead of being paused after a week
   idle. MongoDB Atlas would also work; Postgres is the more common skill.
 - **Reading log behind a small interface.** `PostgresReadingLog` in production,
@@ -88,10 +88,11 @@ Write one short entry per decision: what, why, what breaks at scale.
   by normalized title, so "Piranesi" and "piranesi: a novel" become one spine credited to
   "Ada and Ben". Merging at display time means nothing is lost and no migration is needed.
 
-- **Sonnet stays the recommender after the first backtest.** On my real history (3 runs
-  each) Sonnet cost $0.149 a run vs $0.284 for Opus, used fewer tool calls, and was the
-  only one to name an author I actually read next. Neither hit an exact title, so the next
-  step is a fairer score (genre overlap) and human feedback, not a bigger model.
+- **Sonnet stays the recommender after the first backtest, on cost.** On my real history (3
+  runs each) Sonnet cost $0.149 a run vs $0.284 for Opus and used fewer tool calls. The
+  quality scores can't separate them: neither hit a title, and Sonnet's author hits were 2
+  picks out of 15. With no evidence that Opus is better, the cheaper model wins. Next is a
+  fairer score (genre overlap) and human feedback. Details in [EVALS.md](EVALS.md).
 
 - **Claude's picks and friends' picks stay separate.** v1 of the prompt treated friends'
   suggestions as strong candidates, so Claude's row repeated books already on the friends'
