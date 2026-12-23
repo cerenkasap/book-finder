@@ -16,7 +16,7 @@ running in production for under $1 a month.**
 | Recommender agent backtest (last 10 books hidden, 3 runs) | Sonnet 5.6 matched or beat Opus 5.6 at **$0.15 vs $0.28 per run**, so Sonnet ships |
 | Search eval (gold set, gates CI) | mean **recall@5 = 0.857** (minimum 0.6) |
 | Running cost | about **$0.50 a month** in model calls; hosting on Oracle Always Free |
-| Tests | 64 automated tests (ruff, ty, pytest, Postgres) on every PR |
+| Tests | 66 automated tests (ruff, ty, pytest, Postgres) on every PR |
 
 - **Agent with tools:** after each new book, Claude searches my history and a book catalog,
   then returns structured picks. Code removes anything I've already read. Every step, token
