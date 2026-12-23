@@ -35,7 +35,7 @@ flowchart LR
   API <--> DB[(Postgres)]
   API -- new book: queue a job --> DB
   DB -- next job --> AG[Recommender service<br/>Claude Sonnet 5.6 agent]
-  AG -- asks for books,<br/>sends back picks (HTTP) --> API
+  AG -- asks for books,<br/>sends back picks --> API
   AG -- catalog search --> HC
   API -- push --> N[ntfy on my phone]
 ```
