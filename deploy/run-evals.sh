@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Compare recommender prompts on the VM, where the keys already are. Costs money.
+#   ~/book-finder/deploy/run-evals.sh --prompts recommender_v3 recommender_v4 --max-cost 1.50
+# Runs in a throwaway container, so the live app isn't touched. Needs the prices in .env:
+# BOOKFINDER_RECOMMENDER_PRICE_IN/OUT for the agent; the judge's are passed below.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+env_value() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | sed -E "s/[[:space:]]+#.*$//; s/^[\"']//; s/[\"']$//"; }
+: "${JUDGE_PRICE_IN:?set JUDGE_PRICE_IN, dollars per million input tokens for the judge}"
+: "${JUDGE_PRICE_OUT:?set JUDGE_PRICE_OUT, dollars per million output tokens for the judge}"
+
+export ANTHROPIC_API_KEY BOOKFINDER_API_KEY BOOKFINDER_HARDCOVER_TOKEN
+ANTHROPIC_API_KEY="$(env_value ANTHROPIC_API_KEY)"
+BOOKFINDER_API_KEY="$(env_value BOOKFINDER_API_KEY)"
+BOOKFINDER_HARDCOVER_TOKEN="$(env_value BOOKFINDER_HARDCOVER_TOKEN)"
+price_in="$(env_value BOOKFINDER_RECOMMENDER_PRICE_IN)"
+price_out="$(env_value BOOKFINDER_RECOMMENDER_PRICE_OUT)"
+domain="$(env_value BOOKFINDER_DOMAIN)"
+out="evals/runs/$(date -u +%Y%m%d-%H%M%S).jsonl"
+mkdir -p evals/runs
+
+# The code is mounted read-only; only evals/runs can be written. .env itself is hidden.
+run() {
+  docker run --rm -e ANTHROPIC_API_KEY -e BOOKFINDER_API_KEY -e BOOKFINDER_HARDCOVER_TOKEN \
+    -e UV_PROJECT_ENVIRONMENT=/tmp/venv -e UV_LINK_MODE=copy -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "$PWD:/app:ro" -v /dev/null:/app/.env:ro -v "$PWD/evals/runs:/app/evals/runs" \
+    -v bookfinder_evals_uv:/root/.cache/uv -w /app \
+    ghcr.io/astral-sh/uv:python3.12-bookworm-slim uv run --frozen "$@"
+}
+run python evals/run_recs_eval.py --api "https://$domain" --out "$out" \
+  --price-in "$price_in" --price-out "$price_out" "$@"
+run --group evals python evals/judge_reasons.py "$out" \
+  --price-in "$JUDGE_PRICE_IN" --price-out "$JUDGE_PRICE_OUT"

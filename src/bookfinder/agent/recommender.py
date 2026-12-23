@@ -35,9 +35,9 @@ from bookfinder.library import (
 logger = logging.getLogger("bookfinder.agent.recommender")
 
 
-def load_prompt() -> str:
+def load_prompt(name: str | None = None) -> str:
     # Read when the agent runs, not at import, so a missing file can't stop the whole app.
-    return (settings.prompts_dir / "recommender_v3.txt").read_text()
+    return (settings.prompts_dir / f"{name or settings.recommender_prompt}.txt").read_text()
 
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -236,6 +236,7 @@ def recommend(
     n: int | None = None,
     model: str | None = None,
     effort: Effort | None = None,
+    prompt: str | None = None,
     fallbacks: bool = True,
 ) -> RunResult:
     n = n or settings.recommendations
@@ -244,7 +245,7 @@ def recommend(
     runner = client.beta.messages.tool_runner(
         model=model or settings.recommender_model,
         max_tokens=16000,
-        system=load_prompt(),
+        system=load_prompt(prompt),
         tools=tools,
         output_format=Picks,
         output_config={"effort": effort or settings.recommender_effort},
