@@ -16,6 +16,9 @@ services:
   notifier:
     restart: unless-stopped
 
+  jaeger:
+    restart: unless-stopped
+
   db:
     ports: !reset []
     restart: unless-stopped

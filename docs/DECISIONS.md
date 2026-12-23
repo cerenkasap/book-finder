@@ -195,3 +195,19 @@ Write one short entry per decision: what, why, what breaks at scale.
 - **A repeated ping shows once.** A crash right after sending means the job runs again. ntfy
   replaces a notification that has the same sequence id, so the job id is used as that. When a
   duplicate can't be prevented, make it harmless.
+
+- **One trace follows a request through all three services.** With three containers, "why did
+  the picks take so long?" would mean matching up three logs by hand. Now each request that starts
+  work gets a trace id. It travels in a header over HTTP and in a column on the job through the
+  queue. That column is what keeps the trace whole while a job waits, and a retry shows
+  up as one more step in the same trace.
+- **OpenTelemetry and Jaeger, not an LLM tracing product.** OpenTelemetry is the standard, so
+  the code stays the same if I change the viewer. Langfuse shows prompts and answers better, but
+  needs several more servers to host myself, or sends my reading data to another company.
+- **Tracing can fail without anyone noticing on the site.** Spans are sent in the background and
+  dropped if Jaeger is down. It keeps 1,000 traces in memory only. Page views aren't traced,
+  because bots would push the useful traces out. Spans hold titles, counts and timings, never
+  visitors' names or notes. Caddy removes any trace id that arrives from the internet.
+- **Use the spans the libraries already make.** FastAPI and the Anthropic SDK record requests,
+  Claude calls, tokens and tool calls by themselves. I only added jobs, the sync, and what each
+  tool asked and found.

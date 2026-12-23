@@ -101,6 +101,18 @@ it with `docker compose logs recommender`. If a run fails it is tried up to thre
 and the reason shows on /me. To look at the queue yourself:
 `SELECT id, status, attempts, run_at, error FROM jobs ORDER BY id DESC LIMIT 10;`
 
+**See a run step by step.** Each run is one trace in Jaeger: the request that asked for it, every
+Claude request and tool call, the delivery and the phone push. Jaeger has no login, so on the
+server it isn't open to the internet. Reach it through SSH from your own computer:
+
+```bash
+ssh -N -L 16686:localhost:16686 ubuntu@<server ip>   # leave it open
+```
+
+Then open http://localhost:16686, choose the service `recommender` and select **Find Traces**.
+Jaeger keeps the last 1,000 traces in memory, so they are gone after it restarts. Page views aren't
+traced. Without Docker, tracing is off unless `BOOKFINDER_OTLP_ENDPOINT` is set.
+
 How it works: Claude Sonnet 5.6 runs a tool loop (Anthropic SDK tool runner) over the same
 library tools as the MCP server, plus a Hardcover catalog search:
 
@@ -134,7 +146,7 @@ curl -fsSL https://raw.githubusercontent.com/cerenkasap/book-finder/main/deploy/
 ~/book-finder/deploy/deploy.sh
 ```
 
-This runs the web app, the recommender, the notifier, Postgres and Caddy (automatic HTTPS on
+This runs the web app, the recommender, the notifier, Jaeger, Postgres and Caddy (automatic HTTPS on
 `<ip>.sslip.io`). The script creates the secrets the services use between themselves
 (`BOOKFINDER_SERVICE_KEY`, `BOOKFINDER_JOBS_DB_PASSWORD`) and keeps them in `.env`. There is a
 nightly `pg_dump` backup. Monitoring runs elsewhere on purpose: see [`monitoring/`](../monitoring/README.md).

@@ -11,6 +11,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from bookfinder import tracing
 from bookfinder.routes.deps import Private, ServicesDep
 from bookfinder.storage.job_queue import RECOMMEND, Job, JobStatus
 
@@ -24,12 +25,14 @@ class JobView(BaseModel):
     run_at: datetime
     error: str | None
     picks: list[str]  # titles, once Claude has answered
+    trace_id: str | None  # search for this in Jaeger
 
     @classmethod
     def of(cls, job: Job) -> JobView:
         picks = (job.result or {}).get("picks", [])
         return cls(id=job.id, status=job.status, attempts=job.attempts, run_at=job.run_at,
-                   error=job.error, picks=[p["title"] for p in picks])  # fmt: skip
+                   error=job.error, picks=[p["title"] for p in picks],
+                   trace_id=tracing.trace_id(job.trace))  # fmt: skip
 
 
 @router.post("/recommend", response_model=JobView, status_code=202, dependencies=Private)

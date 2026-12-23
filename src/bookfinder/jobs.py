@@ -13,6 +13,7 @@ import threading
 from datetime import UTC, datetime
 from functools import partial
 
+from bookfinder import tracing
 from bookfinder.agent.recommender import RunResult
 from bookfinder.config import settings
 from bookfinder.integrations.book_details import enrich_suggestions
@@ -49,7 +50,9 @@ def run_sync(
     """One sync plus bookkeeping, shared by the button and the timer."""
     status.last_run_at = datetime.now(UTC)
     try:
-        result = sync(client, log, full=full)
+        with tracing.tracer.start_as_current_span("hardcover sync") as span:
+            result = sync(client, log, full=full)
+            span.set_attributes({"books.fetched": result.fetched, "books.new": result.created})
     except Exception as exc:
         status.last_error = str(exc)[:300]
         raise

@@ -13,6 +13,9 @@ import threading
 from collections.abc import Callable
 from datetime import timedelta
 
+from opentelemetry.trace import Span, SpanKind, StatusCode
+
+from bookfinder import tracing
 from bookfinder.storage.job_queue import LEASE, MAX_ATTEMPTS, REPLACED, Job, JobQueue
 
 logger = logging.getLogger("bookfinder.worker")
@@ -51,20 +54,42 @@ def work_once(
     on_failed is called once a job is given up on, to tell someone.
     """
     for dead in queue.fail_abandoned(kind):
-        on_failed(dead)
+        # Its worker died and took its span along, so say here how the job ended.
+        with tracing.tracer.start_as_current_span(
+            f"{kind} job abandoned", tracing.resume(dead.trace)
+        ) as span:
+            span.set_status(StatusCode.ERROR)
+            on_failed(dead)
     job = queue.claim(kind)
     if job is None:
         return False
-    logger.info("job start id=%d kind=%s attempt=%d", job.id, kind, job.attempts)
+    logger.info(
+        "job start id=%d kind=%s attempt=%d trace=%s",
+        job.id, kind, job.attempts, tracing.trace_id(job.trace),
+    )  # fmt: skip
+    # Joins the trace of whoever asked for the job. A retry is one more span in it.
+    with tracing.tracer.start_as_current_span(
+        f"{kind} job", tracing.resume(job.trace), kind=SpanKind.CONSUMER
+    ) as span:
+        span.set_attributes({"job.id": job.id, "job.attempt": job.attempts})
+        _run(queue, job, handler, on_failed, span)
+    return True
+
+
+def _run(
+    queue: JobQueue, job: Job, handler: Handler, on_failed: Callable[[Job], None], span: Span
+) -> None:
     finished = threading.Event()
     threading.Thread(target=_keep_claim, args=(queue, job, finished), daemon=True).start()
     try:
         handler(job)
-    except ClaimLost:
+    except ClaimLost as exc:
         logger.warning("job lost id=%d: another worker has it", job.id)
+        tracing.failed(span, exc)
     except Exception as exc:
         logger.exception("job error id=%d attempt=%d", job.id, job.attempts)
-        give_up = isinstance(exc, PermanentError) or job.attempts >= MAX_ATTEMPTS[kind]
+        tracing.failed(span, exc)
+        give_up = isinstance(exc, PermanentError) or job.attempts >= MAX_ATTEMPTS[job.kind]
         retry_in = None if give_up else BACKOFF[min(job.attempts, len(BACKOFF)) - 1]
         ended = queue.retry_or_fail(job, str(exc)[:300] or type(exc).__name__, retry_in)
         if ended is not None and ended.status == "failed" and ended.error != REPLACED:
@@ -74,7 +99,6 @@ def work_once(
             logger.info("job done id=%d", job.id)
     finally:
         finished.set()
-    return True
 
 
 def work_forever(
