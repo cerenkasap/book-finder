@@ -101,5 +101,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 -- At most one waiting job per key: three books in a week share one run.
 CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_waiting ON jobs (dedupe_key) WHERE status = 'waiting';
 CREATE INDEX IF NOT EXISTS jobs_open ON jobs (kind, run_at) WHERE status IN ('waiting', 'running');
+-- The trace this job belongs to (tracing.py), so the worker's steps join the request's.
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS trace TEXT;
 -- Which job made the current picks, so delivering the same job twice changes nothing.
 ALTER TABLE pick_runs ADD COLUMN IF NOT EXISTS job_id BIGINT;

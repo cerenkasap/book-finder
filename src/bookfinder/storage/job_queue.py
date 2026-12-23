@@ -32,6 +32,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
+from bookfinder import tracing
+
 JobStatus = Literal["waiting", "running", "done", "failed"]
 
 RECOMMEND = "recommend"  # the job kind, and its dedupe key: one waiting run is enough
@@ -61,6 +63,7 @@ class Job(BaseModel):
     lease_until: datetime | None = None
     result: dict[str, Any] | None = None  # saved before delivery, so a retry can reuse it
     error: str | None = None
+    trace: str | None = None  # which request or sync asked for it (tracing.py)
     created_at: datetime
     finished_at: datetime | None = None
 
@@ -143,7 +146,8 @@ class InMemoryJobQueue:
                         j, run_at=min(j.run_at, run_at), attempts=0, result=None, error=None
                     )
             job = Job(id=len(self._jobs) + 1, kind=kind, payload=payload or {},
-                      dedupe_key=dedupe_key, run_at=run_at, created_at=now)  # fmt: skip
+                      dedupe_key=dedupe_key, run_at=run_at, trace=tracing.current(),
+                      created_at=now)  # fmt: skip
             self._jobs[job.id] = job
             return job.model_copy()
 
@@ -277,8 +281,8 @@ class PostgresJobQueue:
                 c.cursor(row_factory=dict_row)
                 .execute(
                     """
-                    INSERT INTO jobs (kind, payload, dedupe_key, run_at)
-                    VALUES (%(kind)s, %(payload)s, %(key)s, GREATEST(
+                    INSERT INTO jobs (kind, payload, dedupe_key, trace, run_at)
+                    VALUES (%(kind)s, %(payload)s, %(key)s, %(trace)s, GREATEST(
                         now() + %(delay)s,
                         (SELECT max(finished_at) FROM jobs
                          WHERE kind = %(kind)s AND status = 'done') + %(gap)s))
@@ -288,7 +292,7 @@ class PostgresJobQueue:
                     RETURNING *
                     """,
                     {"kind": kind, "payload": Jsonb(payload or {}), "key": dedupe_key,
-                     "delay": delay, "gap": min_gap},
+                     "trace": tracing.current(), "delay": delay, "gap": min_gap},
                 )
                 .fetchone()
             )  # fmt: skip
