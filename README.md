@@ -19,6 +19,8 @@ reading shelf.** Built with Claude, FastAPI and Postgres, with an MCP server and
   already suggested, and any pick containing a link, whatever the model returns.
 - **Opens my library to Claude.** An MCP server lets Claude Desktop or Claude Code answer
   questions such as "what did I read in 2025?".
+- **Survives failures.** Runs go through a job queue in Postgres: three attempts at most, no
+  double runs, and an answer that is already paid for is never bought twice.
 - **Runs in production.** It syncs from Hardcover, takes suggestions from visitors (rate
   limited, and approved by me), and sends push notifications.
 
@@ -31,7 +33,8 @@ flowchart LR
   MCP -- HTTP + API key --> API
   HC[Hardcover] -- finished books --> API
   API <--> DB[(Postgres)]
-  API -- reading log --> AG[Recommender agent<br/>Claude Sonnet 5.6]
+  API -- new book: queue a job --> DB
+  DB -- next job --> AG[Recommender agent<br/>Claude Sonnet 5.6]
   AG -- catalog search --> HC
   AG -- picks + trace --> DB
   API -- push --> N[ntfy on my phone]
@@ -67,7 +70,7 @@ The reasons behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
 | Search recall@5 | **0.857**, and CI fails below 0.6 | A regression check: 7 queries over a 10-book sample |
 | Running cost | about **$0.50 a month** in model calls | Estimate from my 2026 reading pace; hosting is on a free tier |
 | Pick feedback | my 👍/👎 on every pick, as a **liked rate** per model | Live once I've rated a few runs; the honest online measure the backtest can't give |
-| Tests | **71**, plus lint and type checks, on every PR | Agent tests use scripted model replies, so CI costs nothing |
+| Tests | **103**, plus lint and type checks, on every PR | Agent tests use scripted model replies, so CI costs nothing |
 
 Full numbers, caveats and next steps are in [docs/EVALS.md](docs/EVALS.md).
 
@@ -89,11 +92,12 @@ src/bookfinder/
   main.py          builds the app: services, background jobs, routes (about 60 lines)
   services.py      everything the app holds while running, as one typed object
   jobs.py          Hardcover sync and the recommender, off the request path
+  worker.py        takes jobs from the queue: retries, limits, crash recovery
   shelf.py         what visitors may see (the privacy boundary) and how the shelf is built
   routes/          the HTTP API, one small file per area
     search.py  reading_log.py  shelf.py  suggestions.py  recommend.py  deps.py
   agent/           the recommender agent: tools, prompt loading, output checks
-  storage/         Postgres stores (with in-memory twins for tests): books, suggestions, picks
+  storage/         Postgres stores (with in-memory twins for tests): books, jobs, picks
   integrations/    outside services: Hardcover, cover colours, ntfy push
   library.py       questions about my reading history, shared by the agent and the MCP server
   mcp_server.py    the same questions for Claude Desktop / Claude Code

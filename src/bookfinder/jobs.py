@@ -1,14 +1,18 @@
 """Work that runs off the request path: Hardcover sync and the recommender agent.
 
-Each job is a plain function (easy to test and to call from a button) plus a small
-``*_forever`` loop that the app starts at boot.
+The sync runs on a timer. The recommender runs from the job queue (storage/job_queue.py),
+which gives it retries with a limit and stops two runs from overlapping.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import UTC, datetime, timedelta
+import threading
+from datetime import UTC, datetime
+from functools import partial
+
+import anthropic
 
 from bookfinder.agent.recommender import RunResult, recommend
 from bookfinder.config import settings
@@ -17,12 +21,21 @@ from bookfinder.integrations.covers import fill_spine_colors
 from bookfinder.integrations.hardcover import HardcoverClient, SyncResult, ping_heartbeat, sync
 from bookfinder.integrations.notify import push
 from bookfinder.library import LoggedBook
-from bookfinder.services import Services, SyncStatus
-from bookfinder.storage.picks import SavedPicks
-from bookfinder.storage.reading_log import FinishedBook, ReadingLog
+from bookfinder.services import RECOMMEND, Services, SyncStatus
+from bookfinder.storage.job_queue import Job
+from bookfinder.storage.reading_log import ReadingLog
 from bookfinder.storage.suggestions import SuggestionStore
+from bookfinder.worker import ClaimLost, PermanentError, work_forever
 
 logger = logging.getLogger("bookfinder.jobs")
+
+# Our mistake, not a bad moment: wrong key, no access, no credit, unknown model.
+CANT_RETRY = (
+    anthropic.AuthenticationError,
+    anthropic.PermissionDeniedError,
+    anthropic.BadRequestError,
+    anthropic.NotFoundError,
+)
 
 
 # ------------------------------------------------------------------ Hardcover sync
@@ -77,10 +90,10 @@ async def sync_forever(services: Services, minutes: int) -> None:
 # ------------------------------------------------------------------ recommender
 
 
-def run_recommender(services: Services) -> RunResult:
-    """One agent run over the current log; saves the picks and pings your phone."""
+def make_picks(services: Services) -> RunResult:
+    """One agent run over the current log. This is the slow part that costs money."""
     if services.anthropic is None:
-        raise RuntimeError("Set ANTHROPIC_API_KEY to enable picks")
+        raise PermanentError("Set ANTHROPIC_API_KEY to enable picks")
     books = [
         LoggedBook.model_validate(b.model_dump() | {"finished_on": b.finished_on.isoformat()})
         for b in services.reading_log.recent(1000)
@@ -90,37 +103,43 @@ def run_recommender(services: Services) -> RunResult:
         for status in ("approved", "pending")
         for s in services.suggestions.by_status(status, limit=50)
     ]
-    result = recommend(services.anthropic, books, friends, services.hardcover)
-    services.picks.replace(result.picks, result)
+    try:
+        result = recommend(services.anthropic, books, friends, services.hardcover)
+    except CANT_RETRY as exc:
+        raise PermanentError(f"Claude API error: {exc.message}") from exc
     logger.info(
         "recommender picks=%d dropped=%d tool_calls=%d tokens_in=%d tokens_out=%d",
         len(result.picks), len(result.dropped_already_read), result.tool_calls,
         result.input_tokens, result.output_tokens,
     )  # fmt: skip
-    if result.picks:
-        push("New picks for you 📚", "\n".join(f"{p.title} by {p.author}" for p in result.picks))
     return result
 
 
-def picks_due(
-    saved: SavedPicks | None, books: list[FinishedBook], now: datetime, min_days: int
-) -> bool:
-    """New picks only after a newly logged book, so a quiet month costs nothing."""
-    if not books:
-        return False
-    if saved is None:
-        return True
-    newest = max(b.created_at for b in books)
-    return newest > saved.run_at and now - saved.run_at >= timedelta(days=min_days)
+def handle_recommend(services: Services, job: Job) -> None:
+    """Run the agent, keep its answer, then deliver it. Safe to repeat."""
+    if job.result is not None:  # an earlier attempt already paid for this answer
+        result = RunResult.model_validate(job.result)
+    else:
+        result = make_picks(services)
+        if not services.jobs.save_result(job, result.model_dump(mode="json")):
+            raise ClaimLost
+    services.picks.replace(result.picks, result, job_id=job.id)
+    if result.picks:
+        push("New picks for you 📚", "\n".join(f"{p.title} by {p.author}" for p in result.picks))
 
 
-async def recommend_forever(services: Services, min_days: int) -> None:
-    """Check every hour whether a new book has been logged since the last picks."""
-    while True:
-        books = services.reading_log.recent(1000)
-        if picks_due(services.picks.latest(), books, datetime.now(UTC), min_days):
-            try:
-                await asyncio.to_thread(run_recommender, services)
-            except Exception:
-                logger.exception("recommender failed")
-        await asyncio.sleep(3600)
+def tell_me_it_failed(job: Job) -> None:
+    push("Couldn't get new picks", job.error or "unknown error", tags="warning")
+
+
+def start_recommend_worker(services: Services, stop: threading.Event) -> threading.Thread:
+    """A daemon thread: a restart doesn't wait for it. A job cut off this way is retried."""
+    thread = threading.Thread(
+        target=work_forever,
+        args=(services.jobs, RECOMMEND, partial(handle_recommend, services), tell_me_it_failed),
+        kwargs={"stop": stop},
+        name="recommend-worker",
+        daemon=True,
+    )
+    thread.start()
+    return thread

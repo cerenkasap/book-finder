@@ -128,3 +128,21 @@ Write one short entry per decision: what, why, what breaks at scale.
   table because each run replaces the picks, and a vote only counts for a current pick, so
   every vote ties to a real run and model. The public page shows counts only.
 
+
+- **Recommender runs go through a job queue.** They used to start inside a request or an
+  hourly timer, which had four problems: the button waited for the whole run, the button and
+  the timer could pay for two runs at once, a failed or empty run was repeated every hour
+  with no limit (about $0.15 each), and one database error ended the timer until a restart.
+  Now a new book or the button adds a row to `jobs`, and a worker takes it from there: three
+  attempts with growing waits, then it is marked failed, shown on /me and pushed to my phone.
+  Errors that retrying can't fix (a wrong key) fail at once.
+- **The queue is a Postgres table, not a broker.** The book and its job are saved in one
+  transaction, so neither can exist without the other. With RabbitMQ or Redis that takes an
+  outbox table in Postgres anyway, plus one more server to run. `FOR UPDATE SKIP LOCKED` stops
+  two workers taking the same row. At scale: a broker once many services need the same
+  events, or once polling and row updates strain the database.
+- **Jobs can run twice, so running twice is safe.** A worker holds a job for five minutes and
+  keeps renewing; if it crashes, the job is taken again. Each claim has its own token, so a
+  stuck worker that wakes up late is refused. Claude's answer is saved on the job before it is
+  delivered, so a retry doesn't pay again, and delivering the same job twice changes nothing.
+  The one gap left: a crash after Claude answers but before that save costs a second run.

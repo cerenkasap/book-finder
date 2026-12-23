@@ -19,15 +19,26 @@ class SavedPicks(BaseModel):
 
 
 class PickStore(Protocol):
-    def replace(self, picks: list[Pick], run: RunResult | None = None) -> SavedPicks: ...
+    def replace(
+        self, picks: list[Pick], run: RunResult | None = None, *, job_id: int | None = None
+    ) -> SavedPicks:
+        """Swap in a new list. Repeating it with the same job_id changes nothing."""
+        ...
+
     def latest(self) -> SavedPicks | None: ...
 
 
 class InMemoryPickStore:
     def __init__(self) -> None:
         self._saved: SavedPicks | None = None
+        self._job_id: int | None = None
 
-    def replace(self, picks: list[Pick], run: RunResult | None = None) -> SavedPicks:
+    def replace(
+        self, picks: list[Pick], run: RunResult | None = None, *, job_id: int | None = None
+    ) -> SavedPicks:
+        if self._saved and job_id is not None and job_id == self._job_id:
+            return self._saved
+        self._job_id = job_id
         self._saved = SavedPicks(run_at=datetime.now(UTC), picks=list(picks), run=run)
         return self._saved
 
@@ -39,15 +50,25 @@ class PostgresPickStore:
     def __init__(self, url: str) -> None:
         self.url = url  # schema is created by PostgresReadingLog.init_schema
 
-    def replace(self, picks: list[Pick], run: RunResult | None = None) -> SavedPicks:
+    def replace(
+        self, picks: list[Pick], run: RunResult | None = None, *, job_id: int | None = None
+    ) -> SavedPicks:
         run_at = datetime.now(UTC)
         with psycopg.connect(self.url) as conn, conn.transaction():
+            if job_id is not None:
+                # Already delivered (the worker crashed before marking the job done). Keep
+                # the first run_at: my votes are tied to it.
+                done = conn.execute(
+                    "SELECT run_at FROM pick_runs WHERE job_id = %s", (job_id,)
+                ).fetchone()
+                if done:
+                    return SavedPicks(run_at=done[0], picks=list(picks), run=run)
             conn.execute("DELETE FROM picks")
             conn.execute("DELETE FROM pick_runs")
             if run is not None:
                 conn.execute(
-                    "INSERT INTO pick_runs (run_at, result) VALUES (%s, %s)",
-                    (run_at, run.model_dump_json(exclude={"picks"})),
+                    "INSERT INTO pick_runs (run_at, result, job_id) VALUES (%s, %s, %s)",
+                    (run_at, run.model_dump_json(exclude={"picks"}), job_id),
                 )
             for i, p in enumerate(picks):
                 conn.execute(

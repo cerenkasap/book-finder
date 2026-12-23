@@ -1,0 +1,94 @@
+"""The worker loop: take a job from the queue, run its handler, record how it went.
+
+It knows nothing about books or Claude. A handler is a function that takes a job; it
+raises PermanentError when trying again can't help (a wrong API key, say), and any other
+exception means "try again later".
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections.abc import Callable
+from datetime import timedelta
+
+from bookfinder.storage.job_queue import LEASE, MAX_ATTEMPTS, REPLACED, Job, JobQueue
+
+logger = logging.getLogger("bookfinder.worker")
+
+# Wait before the 2nd and 3rd attempt. Growing gaps give a struggling service time to recover.
+BACKOFF = (timedelta(minutes=1), timedelta(minutes=10))
+RENEW_EVERY = LEASE / 5
+
+Handler = Callable[[Job], None]
+
+
+class PermanentError(Exception):
+    """Retrying can't fix this, so the job fails at once."""
+
+
+class ClaimLost(Exception):
+    """Another worker has taken the job over; drop this run without touching anything."""
+
+
+def _keep_claim(queue: JobQueue, job: Job, finished: threading.Event) -> None:
+    """Renew the claim while the handler works, so a slow job isn't mistaken for a crash."""
+    while not finished.wait(RENEW_EVERY.total_seconds()):
+        try:
+            if not queue.renew(job):
+                return
+        except Exception:  # a database hiccup; the next renewal may still be in time
+            logger.exception("could not renew job id=%d", job.id)
+
+
+def work_once(
+    queue: JobQueue, kind: str, handler: Handler, on_failed: Callable[[Job], None]
+) -> bool:
+    """Run at most one job. Returns False when there was nothing to do.
+
+    on_failed is called once a job is given up on, to tell someone.
+    """
+    for dead in queue.fail_abandoned(kind):
+        on_failed(dead)
+    job = queue.claim(kind)
+    if job is None:
+        return False
+    logger.info("job start id=%d kind=%s attempt=%d", job.id, kind, job.attempts)
+    finished = threading.Event()
+    threading.Thread(target=_keep_claim, args=(queue, job, finished), daemon=True).start()
+    try:
+        handler(job)
+    except ClaimLost:
+        logger.warning("job lost id=%d: another worker has it", job.id)
+    except Exception as exc:
+        logger.exception("job error id=%d attempt=%d", job.id, job.attempts)
+        give_up = isinstance(exc, PermanentError) or job.attempts >= MAX_ATTEMPTS
+        retry_in = None if give_up else BACKOFF[min(job.attempts, len(BACKOFF)) - 1]
+        ended = queue.retry_or_fail(job, str(exc)[:300] or type(exc).__name__, retry_in)
+        if ended is not None and ended.status == "failed" and ended.error != REPLACED:
+            on_failed(ended)
+    else:
+        if queue.complete(job):
+            logger.info("job done id=%d", job.id)
+    finally:
+        finished.set()
+    return True
+
+
+def work_forever(
+    queue: JobQueue,
+    kind: str,
+    handler: Handler,
+    on_failed: Callable[[Job], None],
+    stop: threading.Event,
+    poll_seconds: float = 5,
+) -> None:
+    """Nothing that goes wrong in one round may end the loop: log it and carry on."""
+    while not stop.is_set():
+        try:
+            worked = work_once(queue, kind, handler, on_failed)
+        except Exception:
+            logger.exception("worker round failed (is the database up?)")
+            worked = False
+        if not worked:
+            stop.wait(poll_seconds)
