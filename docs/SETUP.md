@@ -1,0 +1,132 @@
+# Setup and usage
+
+How to run, use and deploy Book Finder. For what it is and why, start with the
+[README](../README.md).
+
+## Run locally
+
+```bash
+uv sync
+uv run uvicorn bookfinder.main:app --reload
+# or, with Postgres:
+docker compose up --build
+```
+
+Settings are environment variables; [`.env.example`](../.env.example) lists them all.
+
+## Reading log
+
+Your private page is at **/me** (it asks for the app password, `BOOKFINDER_API_KEY`).
+The main address sends visitors straight to the public shelf, so they never see a password.
+
+Log books you finish; the recommender agent reads this history.
+
+- Open `http://localhost:8000/me` for a small form (works on a phone), or call the API:
+
+```bash
+curl -X POST localhost:8000/finished -H 'Content-Type: application/json' \
+  -d '{"title": "Stoner", "author": "John Williams", "rating": 5}'
+curl localhost:8000/finished
+```
+
+- **Sync from [Hardcover](https://hardcover.app):** mark a book Read in the Hardcover app and
+  it lands here. Create a token in Hardcover (Settings > Hardcover API) with only the
+  `read:me:content`, `read:library`, `read:catalog:data` and `read:catalog:search` scopes (search: the recommender and friends' book details), then set
+  `BOOKFINDER_HARDCOVER_TOKEN`. Sync with the form's "Sync now" button or
+  `curl -X POST localhost:8000/sync/hardcover`, or set `BOOKFINDER_HARDCOVER_SYNC_MINUTES`
+  to sync on a timer. The first run pulls your whole history (Goodreads imports included);
+  later runs fetch only what changed.
+- Storage: set `BOOKFINDER_DATABASE_URL` (local Docker Postgres or Neon, see `.env.example`).
+  Without it the log lives in memory. `docker compose up` starts Postgres for you.
+- Once deployed, set `BOOKFINDER_API_KEY`; writes then need an `X-API-Key` header
+  (the form stores it in your browser).
+
+## Public shelf
+
+`/shelf` is a read-only page you can share. Your finished books stand as spines, in the main
+colour of each cover, on one long shelf (newest first, with a bookend per year). Hover or focus a spine for a card with the
+title, author, when you finished it and its genres; click it for the cover and blurb.
+Visitors can search in plain words ("short sad novels"), filter by genre, and add a
+recommendation under "What should I read next?" (hidden until you approve it; you get an
+ntfy push). Approved recommendations get their own shelf.
+It never shows private notes. Ratings are off by default (`BOOKFINDER_PUBLIC_RATINGS`), but the
+reason Claude gives for a pick can still mention one ("you gave X five stars").
+
+## Ask Claude about your library (MCP server)
+
+`bookfinder-mcp` turns your reading log into tools that Claude can call, so you can ask
+things like *"What did I read in 2025?"*, *"Have I read anything by Ishiguro?"* or
+*"I just finished Dune, log it with 4 stars"*. It runs on your computer and talks to your
+deployed book-finder with your API key, so it always sees live data.
+
+| Tool | What it does |
+| --- | --- |
+| `reading_history` | Finished books, newest first, by year or genre |
+| `reading_stats` | Books per year, favourite genres and authors, average rating |
+| `search_my_books` | Check whether you've read something (title, author, genre, notes) |
+| `log_finished_book` | Add a book you just finished |
+| `visitor_recommendations` | Books visitors recommended on your public shelf |
+| `review_recommendation` | Approve one (it shows on the shelf) or dismiss it |
+
+Read-only tools are marked as such, so clients can run them without asking each time.
+
+**Claude Desktop:** Settings → Developer → Edit Config, then add (use your own path, URL and key):
+
+```json
+{
+  "mcpServers": {
+    "book-finder": {
+      "command": "uv",
+      "args": ["--directory", "/Users/you/book-finder", "run", "bookfinder-mcp"],
+      "env": {
+        "BOOKFINDER_MCP_URL": "https://<your-ip>.sslip.io",
+        "BOOKFINDER_API_KEY": "<the key from the server's .env>"
+      }
+    }
+  }
+}
+```
+
+Restart Claude Desktop and the tools appear under the 🔨 icon.
+**Claude Code:** `claude mcp add book-finder -e BOOKFINDER_MCP_URL=... -e BOOKFINDER_API_KEY=... -- uv --directory /path/to/book-finder run bookfinder-mcp`
+
+## Recommender agent
+
+After you log a new book (at most once a day; or from the ⋯ menu, "Get new picks from Claude") an agent reads your log and
+puts 5 books on the shelf under *Picked for me by Claude*, each with a one-line reason you
+see on hover. Your phone gets an ntfy push with the list.
+
+How it works: Claude Sonnet 5.6 runs a tool loop (Anthropic SDK tool runner) over the same
+library tools as the MCP server, plus a Hardcover catalog search:
+
+1. `reading_stats` and `reading_history` to see what you read, rate highly and note.
+2. It forms 2–3 taste hypotheses, then `search_catalog` for candidates.
+3. `search_my_books` and `friends_suggestions` to skip what you've read and what friends
+   already recommended (those have their own shelf; the code removes any that slip through).
+4. It returns typed JSON (`Picks`); code then drops anything already in your log, so a
+   repeat can never reach the shelf even if the model slips.
+
+Under the picks, **How Claude picked these** opens the latest run: every tool call with
+what it searched and found, the books the code check removed, and the model, tokens,
+seconds and cost (set `BOOKFINDER_RECOMMENDER_PRICE_IN`/`_OUT` to show cost). It lists
+counts and titles only, never your private notes.
+
+The prompt lives in `prompts/recommender_v3.txt` (earlier versions kept for comparison). To turn it on, set `ANTHROPIC_API_KEY` in
+`.env` (on your own computer you can use `ant auth login` instead, ant CLI:
+https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart). The model is one
+setting, `BOOKFINDER_RECOMMENDER_MODEL`; the [backtest](EVALS.md) compares models on your own
+history. (Opus 5.6 needs your Claude Console organization to use 30-day data retention.)
+
+## Deploy (Oracle Cloud Always Free)
+
+On a fresh Ubuntu 24.04 VM (Ampere A1, 2 OCPU / 12 GB), after allowing TCP 80 and 443
+in the VCN security list:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cerenkasap/book-finder/main/deploy/setup-server.sh | bash
+# log out and back in, add your Hardcover token to ~/book-finder/.env, then:
+~/book-finder/deploy/deploy.sh
+```
+
+This runs the API, Postgres and Caddy (automatic HTTPS on `<ip>.sslip.io`), with a
+nightly `pg_dump` backup. Monitoring runs elsewhere on purpose: see [`monitoring/`](../monitoring/README.md).
