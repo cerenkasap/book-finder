@@ -25,10 +25,12 @@ domain="$(env_value BOOKFINDER_DOMAIN)"
 out="evals/runs/$(date -u +%Y%m%d-%H%M%S).jsonl"
 mkdir -p evals/runs
 
+# PYTHONUNBUFFERED shows each run as it finishes, instead of nothing until the end.
 # The code is mounted read-only; only evals/runs can be written. .env itself is hidden.
 run() {
   docker run --rm -e ANTHROPIC_API_KEY -e BOOKFINDER_API_KEY -e BOOKFINDER_HARDCOVER_TOKEN \
     -e UV_PROJECT_ENVIRONMENT=/tmp/venv -e UV_LINK_MODE=copy -e PYTHONDONTWRITEBYTECODE=1 \
+    -e PYTHONUNBUFFERED=1 \
     -v "$PWD:/app:ro" -v /dev/null:/app/.env:ro -v "$PWD/evals/runs:/app/evals/runs" \
     -v bookfinder_evals_uv:/root/.cache/uv -w /app \
     ghcr.io/astral-sh/uv:python3.12-bookworm-slim uv run --frozen "$@"
