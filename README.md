@@ -67,9 +67,10 @@ The reasons behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
 | Search recall@5 | **0.857**, and CI fails below 0.6 | A regression check: 7 queries over a 10-book sample |
 | Running cost | about **$0.50 a month** in model calls | Estimate from my 2026 reading pace; hosting is on a free tier |
 | Pick feedback | my 👍/👎 on every pick, as a **liked rate** per model | Live once I've rated a few runs; the honest online measure the backtest can't give |
-| Tests | **71**, plus lint and type checks, on every PR | Agent tests use scripted model replies, so CI costs nothing |
+| Tests | **73**, plus lint and type checks, on every PR | Agent tests use scripted model replies, so CI costs nothing |
 
-Full numbers, caveats and next steps are in [docs/EVALS.md](docs/EVALS.md).
+Full numbers, caveats and next steps are in [docs/EVALS.md](docs/EVALS.md). Where the time and
+money go is in [docs/PROFILING.md](docs/PROFILING.md).
 
 ## Prompt-injection safety
 

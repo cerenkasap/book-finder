@@ -63,17 +63,32 @@ class Step(BaseModel):
     found: str  # what came back, in a few words
 
 
+class Request(BaseModel):
+    """One request to Claude. Each one reads the whole conversation so far again."""
+
+    input_tokens: int  # everything Claude read, cached or not
+    cache_read_tokens: int  # part of input_tokens: repeats, read from the cache (cheap)
+    cache_write_tokens: int  # part of input_tokens: new text, stored for the next request
+    output_tokens: int
+    model_seconds: float  # waiting for Claude
+    tool_seconds: float  # then running the tools it asked for
+    tools: list[str]
+
+
 class RunResult(BaseModel):
     picks: list[Pick]
     dropped_already_read: list[str]  # model picks removed by the code check
     dropped_friend_picks: list[str] = []  # already on the friends' shelf, so removed too
     dropped_unsafe: list[str] = []  # failed the safety check (links, oversized text)
     tool_calls: int
-    input_tokens: int
+    input_tokens: int  # total read, including the two cached parts below
     output_tokens: int
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
     model: str = ""
     seconds: float = 0.0
     steps: list[Step] = []
+    requests: list[Request] = []  # empty for runs saved before this was recorded
 
 
 class Catalog(Protocol):
@@ -249,6 +264,9 @@ def recommend(
         output_format=Picks,
         output_config={"effort": effort or settings.recommender_effort},
         max_iterations=20,
+        # Each request repeats the conversation so far. Caching makes the repeat cheap: the
+        # marker moves to the newest message by itself, and lasts 5 minutes (a run takes 15 s).
+        cache_control={"type": "ephemeral"},
         messages=[
             {
                 "role": "user",
@@ -260,12 +278,29 @@ def recommend(
         betas=[FALLBACK_BETA] if fallbacks else anthropic.omit,
         fallbacks="default" if fallbacks else anthropic.omit,
     )
-    input_tokens = output_tokens = 0
+    requests: list[Request] = []
     final = None
+    asked = time.monotonic()
     for message in runner:
-        input_tokens += message.usage.input_tokens
-        output_tokens += message.usage.output_tokens
-        final = message
+        answered = time.monotonic()
+        # Runs the tools now, so they can be timed; the runner reuses this result.
+        runner.generate_tool_call_response()
+        done = time.monotonic()
+        # The API's input_tokens leaves cached tokens out, so add them back.
+        usage = message.usage
+        read, written = usage.cache_read_input_tokens or 0, usage.cache_creation_input_tokens or 0
+        requests.append(
+            Request(
+                input_tokens=usage.input_tokens + read + written,
+                cache_read_tokens=read,
+                cache_write_tokens=written,
+                output_tokens=usage.output_tokens,
+                model_seconds=round(answered - asked, 2),
+                tool_seconds=round(done - answered, 2),
+                tools=[b.name for b in message.content if b.type == "tool_use"],
+            )
+        )
+        final, asked = message, done
     if final is None or final.stop_reason != "end_turn":
         raise RuntimeError(f"recommender stopped early: {final.stop_reason if final else None}")
     parsed = getattr(final, "parsed_output", None)
@@ -282,9 +317,12 @@ def recommend(
         dropped_friend_picks=from_friends,
         dropped_unsafe=unsafe,
         tool_calls=len(steps),
-        input_tokens=input_tokens,
-        output_tokens=output_tokens,
+        input_tokens=sum(r.input_tokens for r in requests),
+        output_tokens=sum(r.output_tokens for r in requests),
+        cache_read_tokens=sum(r.cache_read_tokens for r in requests),
+        cache_write_tokens=sum(r.cache_write_tokens for r in requests),
         model=final.model,
         seconds=round(time.monotonic() - started, 1),
         steps=steps,
+        requests=requests,
     )
