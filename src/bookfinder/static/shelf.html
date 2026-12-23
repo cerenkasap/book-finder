@@ -40,7 +40,6 @@
     text-decoration: none; transition: transform .15s, opacity .15s; }
   .pill.caps { font-size: .72rem; }
   .pill:hover { transform: translateY(-1px); }
-  #open-suggest { background: var(--purple); border-color: var(--ink); color: var(--ink); }
   #s-send { background: var(--mint); border-color: var(--ink); color: #231a3b; }
   .topbar .pill.ghost { background: var(--blue); border-color: var(--ink); color: #231a3b; backdrop-filter: none; }
   .pill:disabled { opacity: .6; }
@@ -121,7 +120,6 @@
   .next { text-align: center; padding: 4.5rem 1.25rem 0; }
   .next h2 { font-weight: 700; letter-spacing: -.01em; font-size: clamp(1.9rem, 4.5vw, 2.8rem); margin: 0 0 .5rem; }
   .next .caps { color: var(--muted); display: block; margin-bottom: 1.1rem; }
-  .next .pill.caps { display: inline-flex; margin: 0; }
   #rec-shelf .row, #pick-shelf .row { min-height: 18rem; }
   .trace { max-width: 46rem; margin: 1.6rem auto 0; padding: 0 1.25rem; }
   .trace summary { cursor: pointer; text-align: center; color: var(--muted); list-style: none; }
@@ -176,7 +174,7 @@
 </head>
 <body>
 <nav class="topbar">
-  <a class="pill ghost caps" href="#next">Recommend a book</a>
+  <button class="pill ghost caps" type="button" id="open-suggest">Recommend a book</button>
 </nav>
 
 <main>
@@ -201,7 +199,6 @@
   <section class="next" id="next" aria-labelledby="next-title">
     <h2 class="serif" id="next-title">What should I read next?</h2>
     <span class="caps" id="rec-count"></span>
-    <button class="pill caps" type="button" id="open-suggest">Add a recommendation</button>
   </section>
   <section class="shelf" id="pick-shelf" aria-labelledby="pick-label" hidden>
     <div class="shelf-label caps" id="pick-label">Picked for me by Claude, from my reading history</div>
