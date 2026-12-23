@@ -122,6 +122,12 @@ Write one short entry per decision: what, why, what breaks at scale.
   re-reads the whole history once, then goes back to incremental. One extra page of
   requests, no deploy-day checklist.
 
+- **My 👍/👎 is the online metric.** The backtest asks "did Claude predict the book I read
+  next?", which is too strict: a great pick I haven't got to yet scores zero. So /me lets me
+  rate each pick, and the liked rate is tracked overall and per model. Votes have their own
+  table because each run replaces the picks, and a vote only counts for a current pick, so
+  every vote ties to a real run and model. The public page shows counts only.
+
 - **Ragas for one question, plain code for the rest.** Most Ragas metrics need a reference
   answer (the right tool calls, the right documents), and a recommendation has none.
   Faithfulness fits, because each reason makes claims my log can prove or disprove. Rules a

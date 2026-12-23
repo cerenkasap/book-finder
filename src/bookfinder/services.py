@@ -17,6 +17,11 @@ from pydantic import BaseModel
 from bookfinder.config import settings
 from bookfinder.integrations.hardcover import HardcoverClient, SyncResult
 from bookfinder.search import SearchIndex, load_books
+from bookfinder.storage.feedback import (
+    FeedbackStore,
+    InMemoryFeedbackStore,
+    PostgresFeedbackStore,
+)
 from bookfinder.storage.picks import InMemoryPickStore, PickStore, PostgresPickStore
 from bookfinder.storage.reading_log import InMemoryReadingLog, PostgresReadingLog, ReadingLog
 from bookfinder.storage.suggestions import (
@@ -45,6 +50,7 @@ class Services:
     reading_log: ReadingLog
     suggestions: SuggestionStore
     picks: PickStore
+    feedback: FeedbackStore  # my 👍/👎 on the picks
     anthropic: anthropic.Anthropic | None  # None: the recommender is off
     hardcover: HardcoverClient | None  # None: sync and catalog search are off
     sync_status: SyncStatus
@@ -70,6 +76,7 @@ def build_services() -> Services:
         reading_log=make_reading_log(),
         suggestions=PostgresSuggestionStore(db) if db else InMemorySuggestionStore(),
         picks=PostgresPickStore(db) if db else InMemoryPickStore(),
+        feedback=PostgresFeedbackStore(db) if db else InMemoryFeedbackStore(),
         # The SDK reads ANTHROPIC_API_KEY itself; without it the recommender stays off.
         anthropic=anthropic.Anthropic() if os.environ.get("ANTHROPIC_API_KEY") else None,
         hardcover=hardcover,
