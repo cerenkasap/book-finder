@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from bookfinder.agent.recommender import Pick, Step
 from bookfinder.config import settings
 from bookfinder.library import normalize_title
+from bookfinder.storage.feedback import FeedbackStore, FeedbackSummary
 from bookfinder.storage.picks import PickStore, SavedPicks
 from bookfinder.storage.reading_log import FinishedBook, ReadingLog
 from bookfinder.storage.suggestions import Suggestion, SuggestionStore
@@ -60,6 +61,7 @@ class ShelfResponse(BaseModel):
     title: str
     picks: list[Pick] = []  # the recommender agent's latest picks
     pick_run: PickRun | None = None
+    pick_feedback: FeedbackSummary | None = None  # my 👍/👎 so far, counts only
     books: list[PublicBook]
     genres: list[str]
     suggestions: list[PublicSuggestion]
@@ -152,7 +154,10 @@ def top_genres(books: list[FinishedBook], n: int = 12) -> list[str]:
 
 
 def build_shelf(
-    log: ReadingLog, suggestions: SuggestionStore, picks: PickStore | None = None
+    log: ReadingLog,
+    suggestions: SuggestionStore,
+    picks: PickStore | None = None,
+    feedback: FeedbackStore | None = None,
 ) -> ShelfResponse:
     books = log.recent(1000)
     saved = picks.latest() if picks else None
@@ -164,4 +169,5 @@ def build_shelf(
         suggestions=merge_suggestions(suggestions.by_status("approved", limit=50)),
         picks=saved.picks if saved else [],
         pick_run=pick_run(saved) if saved else None,
+        pick_feedback=feedback.summary() if feedback else None,
     )
