@@ -1,0 +1,372 @@
+"""The job queue: a Postgres table of work to do, so slow work never runs inside a request.
+
+Think of it as the task table behind a batch scheduler. A job goes
+waiting -> running -> done, or back to waiting for a retry, or to failed.
+
+Three rules make it safe:
+- **Saved together.** ``enqueue(conn=...)`` joins the caller's transaction, so a new book
+  and its job are both stored or neither is.
+- **One worker per job.** ``FOR UPDATE SKIP LOCKED`` lets workers claim at the same time
+  without taking the same row.
+- **Claims expire.** A worker holds a job for LEASE and keeps renewing it. If it crashes,
+  the claim runs out and the job is taken again. Each claim has its own token, so a stuck
+  worker that wakes up late can no longer change the job.
+
+So a job can run more than once ("at least once" delivery), and every handler must be
+safe to repeat.
+"""
+
+from __future__ import annotations
+
+import threading
+import uuid
+from contextlib import nullcontext
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal, Protocol
+
+import psycopg
+import psycopg.errors
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel
+
+JobStatus = Literal["waiting", "running", "done", "failed"]
+
+LEASE = timedelta(minutes=5)
+MAX_ATTEMPTS = 3
+REPLACED = "a newer job took over"
+
+
+class Job(BaseModel):
+    id: int
+    kind: str
+    payload: dict[str, Any] = {}
+    dedupe_key: str | None = None
+    status: JobStatus = "waiting"
+    run_at: datetime  # not before this time
+    attempts: int = 0
+    claim: uuid.UUID | None = None
+    lease_until: datetime | None = None
+    result: dict[str, Any] | None = None  # saved before delivery, so a retry can reuse it
+    error: str | None = None
+    created_at: datetime
+    finished_at: datetime | None = None
+
+
+class JobQueue(Protocol):
+    def enqueue(
+        self,
+        kind: str,
+        payload: dict[str, Any] | None = None,
+        *,
+        dedupe_key: str | None = None,
+        delay: timedelta = timedelta(0),
+        min_gap: timedelta = timedelta(0),
+        conn: psycopg.Connection[Any] | None = None,
+    ) -> Job:
+        """Add a job, or join the one already waiting under the same dedupe_key.
+
+        delay: wait at least this long from now. min_gap: wait at least this long after
+        the last finished job of this kind. Joining keeps the earlier start time and
+        starts the job afresh (attempts and saved result cleared), because the reason to
+        run it is new.
+        """
+        ...
+
+    def claim(self, kind: str) -> Job | None:
+        """Take the next due job, or one whose worker stopped renewing its claim."""
+        ...
+
+    def fail_abandoned(self, kind: str) -> list[Job]:
+        """Give up on jobs whose last allowed attempt ended in a crash."""
+        ...
+
+    # These four only work while the caller still holds the claim; False means it was lost.
+    def renew(self, job: Job) -> bool: ...
+    def save_result(self, job: Job, result: dict[str, Any]) -> bool: ...
+    def complete(self, job: Job) -> bool: ...
+    def retry_or_fail(self, job: Job, error: str, retry_in: timedelta | None) -> Job | None:
+        """retry_in=None fails the job for good. Returns the updated job, None if lost."""
+        ...
+
+    def get(self, job_id: int) -> Job | None: ...
+    def active(self, kind: str) -> Job | None:
+        """The running job of this kind, if any."""
+        ...
+
+    def latest(self, kind: str) -> Job | None: ...
+
+
+class InMemoryJobQueue:
+    """Same behaviour without Postgres, for tests and zero-setup local runs."""
+
+    def __init__(self) -> None:
+        self._jobs: dict[int, Job] = {}
+        self._lock = threading.Lock()  # the worker runs in its own thread
+
+    def enqueue(
+        self,
+        kind: str,
+        payload: dict[str, Any] | None = None,
+        *,
+        dedupe_key: str | None = None,
+        delay: timedelta = timedelta(0),
+        min_gap: timedelta = timedelta(0),
+        conn: psycopg.Connection[Any] | None = None,
+    ) -> Job:
+        with self._lock:
+            now = datetime.now(UTC)
+            ended = [
+                j.finished_at
+                for j in self._jobs.values()
+                if j.kind == kind and j.status == "done" and j.finished_at
+            ]
+            run_at = max(now + delay, max(ended) + min_gap if ended else now)
+            for j in self._jobs.values():
+                if dedupe_key and j.dedupe_key == dedupe_key and j.status == "waiting":
+                    return self._set(
+                        j, run_at=min(j.run_at, run_at), attempts=0, result=None, error=None
+                    )
+            job = Job(id=len(self._jobs) + 1, kind=kind, payload=payload or {},
+                      dedupe_key=dedupe_key, run_at=run_at, created_at=now)  # fmt: skip
+            self._jobs[job.id] = job
+            return job.model_copy()
+
+    def _set(self, job: Job, **changes: Any) -> Job:
+        self._jobs[job.id] = self._jobs[job.id].model_copy(update=changes)
+        return self._jobs[job.id].model_copy()
+
+    def _held(self, job: Job) -> bool:
+        now = self._jobs.get(job.id)
+        return now is not None and now.status == "running" and now.claim == job.claim
+
+    def claim(self, kind: str) -> Job | None:
+        with self._lock:
+            now = datetime.now(UTC)
+            due = [
+                j
+                for j in self._jobs.values()
+                if j.kind == kind
+                and (
+                    (j.status == "waiting" and j.run_at <= now)
+                    or (
+                        j.status == "running"
+                        and j.lease_until is not None
+                        and j.lease_until < now
+                        and j.attempts < MAX_ATTEMPTS
+                    )
+                )
+            ]
+            if not due:
+                return None
+            job = min(due, key=lambda j: (j.run_at, j.id))
+            return self._set(job, status="running", attempts=job.attempts + 1,
+                             claim=uuid.uuid4(), lease_until=now + LEASE)  # fmt: skip
+
+    def fail_abandoned(self, kind: str) -> list[Job]:
+        with self._lock:
+            now = datetime.now(UTC)
+            return [
+                self._set(j, status="failed", error="the worker stopped", finished_at=now)
+                for j in list(self._jobs.values())
+                if j.kind == kind and j.status == "running" and j.attempts >= MAX_ATTEMPTS
+                and j.lease_until is not None and j.lease_until < now
+            ]  # fmt: skip
+
+    def renew(self, job: Job) -> bool:
+        with self._lock:
+            if not self._held(job):
+                return False
+            self._set(job, lease_until=datetime.now(UTC) + LEASE)
+            return True
+
+    def save_result(self, job: Job, result: dict[str, Any]) -> bool:
+        with self._lock:
+            if not self._held(job):
+                return False
+            self._set(job, result=result)
+            return True
+
+    def complete(self, job: Job) -> bool:
+        with self._lock:
+            if not self._held(job):
+                return False
+            self._set(job, status="done", error=None, finished_at=datetime.now(UTC))
+            return True
+
+    def retry_or_fail(self, job: Job, error: str, retry_in: timedelta | None) -> Job | None:
+        with self._lock:
+            if not self._held(job):
+                return None
+            now = datetime.now(UTC)
+            if retry_in is None:
+                return self._set(job, status="failed", error=error, finished_at=now)
+            if job.dedupe_key and any(
+                j.dedupe_key == job.dedupe_key and j.status == "waiting"
+                for j in self._jobs.values()
+            ):
+                return self._set(job, status="failed", error=REPLACED, finished_at=now)
+            return self._set(job, status="waiting", error=error, run_at=now + retry_in)
+
+    def get(self, job_id: int) -> Job | None:
+        with self._lock:
+            return self._jobs.get(job_id)
+
+    def active(self, kind: str) -> Job | None:
+        with self._lock:
+            return next(
+                (j for j in self._jobs.values() if j.kind == kind and j.status == "running"), None
+            )
+
+    def latest(self, kind: str) -> Job | None:
+        with self._lock:
+            return max(
+                (j for j in self._jobs.values() if j.kind == kind),
+                key=lambda j: j.id,
+                default=None,
+            )
+
+
+# Still ours? Every write by a worker checks this, so a lost claim can't overwrite anything.
+_HELD = "WHERE id = %(id)s AND claim = %(claim)s AND status = 'running'"
+
+
+class PostgresJobQueue:
+    """All times come from the database's clock, so workers on other machines agree."""
+
+    def __init__(self, url: str) -> None:
+        self.url = url  # schema is created by PostgresReadingLog.init_schema
+
+    def enqueue(
+        self,
+        kind: str,
+        payload: dict[str, Any] | None = None,
+        *,
+        dedupe_key: str | None = None,
+        delay: timedelta = timedelta(0),
+        min_gap: timedelta = timedelta(0),
+        conn: psycopg.Connection[Any] | None = None,
+    ) -> Job:
+        with nullcontext(conn) if conn else psycopg.connect(self.url) as c:
+            row = (
+                c.cursor(row_factory=dict_row)
+                .execute(
+                    """
+                    INSERT INTO jobs (kind, payload, dedupe_key, run_at)
+                    VALUES (%(kind)s, %(payload)s, %(key)s, GREATEST(
+                        now() + %(delay)s,
+                        (SELECT max(finished_at) FROM jobs
+                         WHERE kind = %(kind)s AND status = 'done') + %(gap)s))
+                    ON CONFLICT (dedupe_key) WHERE status = 'waiting' DO UPDATE SET
+                        run_at = LEAST(jobs.run_at, EXCLUDED.run_at),
+                        attempts = 0, result = NULL, error = NULL
+                    RETURNING *
+                    """,
+                    {"kind": kind, "payload": Jsonb(payload or {}), "key": dedupe_key,
+                     "delay": delay, "gap": min_gap},
+                )
+                .fetchone()
+            )  # fmt: skip
+        assert row is not None
+        return Job(**row)
+
+    def claim(self, kind: str) -> Job | None:
+        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+            row = cur.execute(
+                """
+                UPDATE jobs SET status = 'running', attempts = attempts + 1,
+                    claim = gen_random_uuid(), lease_until = now() + %(lease)s
+                WHERE id = (
+                    SELECT id FROM jobs
+                    WHERE kind = %(kind)s AND (
+                        (status = 'waiting' AND run_at <= now())
+                        OR (status = 'running' AND lease_until < now() AND attempts < %(max)s))
+                    ORDER BY run_at, id
+                    LIMIT 1
+                    FOR UPDATE SKIP LOCKED)
+                RETURNING *
+                """,
+                {"kind": kind, "lease": LEASE, "max": MAX_ATTEMPTS},
+            ).fetchone()
+        return Job(**row) if row else None
+
+    def fail_abandoned(self, kind: str) -> list[Job]:
+        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+            rows = cur.execute(
+                """
+                UPDATE jobs SET status = 'failed', error = 'the worker stopped',
+                    finished_at = now()
+                WHERE kind = %s AND status = 'running' AND lease_until < now() AND attempts >= %s
+                RETURNING *
+                """,
+                (kind, MAX_ATTEMPTS),
+            ).fetchall()
+        return [Job(**r) for r in rows]
+
+    def renew(self, job: Job) -> bool:
+        with psycopg.connect(self.url) as conn:
+            cur = conn.execute(
+                "UPDATE jobs SET lease_until = now() + %(lease)s " + _HELD,
+                {"lease": LEASE, "id": job.id, "claim": job.claim},
+            )
+            return cur.rowcount == 1
+
+    def save_result(self, job: Job, result: dict[str, Any]) -> bool:
+        with psycopg.connect(self.url) as conn:
+            cur = conn.execute(
+                "UPDATE jobs SET result = %(result)s " + _HELD,
+                {"result": Jsonb(result), "id": job.id, "claim": job.claim},
+            )
+            return cur.rowcount == 1
+
+    def complete(self, job: Job) -> bool:
+        with psycopg.connect(self.url) as conn:
+            cur = conn.execute(
+                "UPDATE jobs SET status = 'done', error = NULL, finished_at = now() " + _HELD,
+                {"id": job.id, "claim": job.claim},
+            )
+            return cur.rowcount == 1
+
+    def retry_or_fail(self, job: Job, error: str, retry_in: timedelta | None) -> Job | None:
+        if retry_in is None:
+            return self._fail(job, error)
+        try:
+            with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+                row = cur.execute(
+                    "UPDATE jobs SET status = 'waiting', error = %(error)s, "
+                    "run_at = now() + %(retry_in)s " + _HELD + " RETURNING *",
+                    {"error": error, "retry_in": retry_in, "id": job.id, "claim": job.claim},
+                ).fetchone()
+        except psycopg.errors.UniqueViolation:  # a newer one is already waiting
+            return self._fail(job, REPLACED)
+        return Job(**row) if row else None
+
+    def _fail(self, job: Job, error: str) -> Job | None:
+        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+            row = cur.execute(
+                "UPDATE jobs SET status = 'failed', error = %(error)s, finished_at = now() "
+                + _HELD
+                + " RETURNING *",
+                {"error": error, "id": job.id, "claim": job.claim},
+            ).fetchone()
+        return Job(**row) if row else None
+
+    def get(self, job_id: int) -> Job | None:
+        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+            row = cur.execute("SELECT * FROM jobs WHERE id = %s", (job_id,)).fetchone()
+        return Job(**row) if row else None
+
+    def active(self, kind: str) -> Job | None:
+        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+            row = cur.execute(
+                "SELECT * FROM jobs WHERE kind = %s AND status = 'running' ORDER BY id LIMIT 1",
+                (kind,),
+            ).fetchone()
+        return Job(**row) if row else None
+
+    def latest(self, kind: str) -> Job | None:
+        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+            row = cur.execute(
+                "SELECT * FROM jobs WHERE kind = %s ORDER BY id DESC LIMIT 1", (kind,)
+            ).fetchone()
+        return Job(**row) if row else None

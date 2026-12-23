@@ -3,6 +3,7 @@
 Where things live:
   services.py  what the app holds while running (stores, clients)
   jobs.py      Hardcover sync and the recommender, off the request path
+  worker.py    takes jobs from the queue, with retries
   shelf.py     what visitors may see on the public shelf
   routes/      one small file per area of the HTTP API
   static/      the two pages: shelf (public) and me (private), as HTML, CSS and JS
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -20,8 +22,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 
-from bookfinder.config import settings
-from bookfinder.jobs import recommend_forever, sync_forever
+from bookfinder.jobs import start_recommend_worker, sync_forever
 from bookfinder.routes import picks, reading_log, recommend, search, shelf, suggestions
 from bookfinder.services import build_services
 
@@ -34,9 +35,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     tasks: list[asyncio.Task[None]] = []
     if services.hardcover and services.sync_status.auto_minutes:
         tasks.append(asyncio.create_task(sync_forever(services, services.sync_status.auto_minutes)))
-    if services.anthropic and settings.recommend_min_days is not None:
-        tasks.append(asyncio.create_task(recommend_forever(services, settings.recommend_min_days)))
+    stop = threading.Event()
+    if services.anthropic:
+        start_recommend_worker(services, stop)
     yield
+    stop.set()
     for t in tasks:
         t.cancel()
 
