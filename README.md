@@ -66,7 +66,8 @@ The reasons behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
 | Running cost | about **$0.50 a month** in model calls | Estimate from my 2026 reading pace; hosting is on a free tier |
 | Tests | **66**, plus lint and type checks, on every PR | Agent tests use scripted model replies, so CI costs nothing |
 
-Full numbers, caveats and next steps are in [docs/EVALS.md](docs/EVALS.md).
+Full numbers, caveats and next steps are in [docs/EVALS.md](docs/EVALS.md). Where the time and
+money go is in [docs/PROFILING.md](docs/PROFILING.md).
 
 ## Prompt-injection safety
 
