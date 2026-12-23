@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from collections.abc import Sequence
 from typing import Any, Literal, Protocol
@@ -36,7 +37,7 @@ logger = logging.getLogger("bookfinder.recommender")
 
 def load_prompt() -> str:
     # Read when the agent runs, not at import, so a missing file can't stop the whole app.
-    return (settings.prompts_dir / "recommender_v2.txt").read_text()
+    return (settings.prompts_dir / "recommender_v3.txt").read_text()
 
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -66,6 +67,7 @@ class RunResult(BaseModel):
     picks: list[Pick]
     dropped_already_read: list[str]  # model picks removed by the code check
     dropped_friend_picks: list[str] = []  # already on the friends' shelf, so removed too
+    dropped_unsafe: list[str] = []  # failed the safety check (links, oversized text)
     tool_calls: int
     input_tokens: int
     output_tokens: int
@@ -145,7 +147,10 @@ def build_tools(
     def friends_suggestions() -> str:
         """Books friends already recommended. They have their own shelf, so never pick them."""
         log("friends_suggestions", "friends' suggestions", f"{len(visitor_picks)} books")
-        return json.dumps(list(visitor_picks))
+        # Titles and authors only: visitors' names and notes never reach the model.
+        return json.dumps(
+            [{"title": v.get("title"), "author": v.get("author")} for v in visitor_picks]
+        )
 
     tools: list[Any] = [reading_stats, reading_history, search_my_books, friends_suggestions]
 
@@ -204,6 +209,24 @@ def keep_unread(
     return kept[:n], dropped, from_friends
 
 
+_LINK = re.compile(r"https?://|www\.|\b[\w-]+\.(com|net|org|io|xyz|ru|ly)\b", re.IGNORECASE)
+
+
+def is_safe(p: Pick) -> bool:
+    """Output check: a pick is shown on a public page, so no links and no essays.
+
+    The prompt asks for this too, but text injected through a tool result could
+    override a prompt; it can't override this code.
+    """
+    text = f"{p.title} {p.author} {p.reason}"
+    return (
+        not _LINK.search(text)
+        and len(p.title) <= 200
+        and len(p.author) <= 120
+        and len(p.reason) <= 400
+    )
+
+
 def recommend(
     client: anthropic.Anthropic,
     books: Sequence[LoggedBook],
@@ -250,11 +273,14 @@ def recommend(
         text = next((b.text for b in final.content if b.type == "text"), "")
         parsed = Picks.model_validate_json(text)
     friend_titles = [str(v.get("title", "")) for v in visitor_picks]
-    kept, dropped, from_friends = keep_unread(parsed.picks, books, n, friend_titles)
+    unsafe = [p.title[:80] for p in parsed.picks if not is_safe(p)]
+    safe = [p for p in parsed.picks if is_safe(p)]
+    kept, dropped, from_friends = keep_unread(safe, books, n, friend_titles)
     return RunResult(
         picks=kept,
         dropped_already_read=dropped,
         dropped_friend_picks=from_friends,
+        dropped_unsafe=unsafe,
         tool_calls=len(steps),
         input_tokens=input_tokens,
         output_tokens=output_tokens,

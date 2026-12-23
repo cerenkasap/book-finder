@@ -153,8 +153,8 @@ def run_recommender(state: Any) -> RunResult:
         LoggedBook.model_validate(b.model_dump() | {"finished_on": b.finished_on.isoformat()})
         for b in state.reading_log.recent(1000)
     ]
-    friends = [
-        {"title": s.title, "author": s.author, "suggested_by": s.suggested_by, "why": s.message}
+    friends = [  # titles only: names and notes are typed by visitors, so they stay out
+        {"title": s.title, "author": s.author}
         for status in ("approved", "pending")
         for s in state.suggestions.by_status(status, limit=50)
     ]
@@ -376,6 +376,7 @@ class PickRun(BaseModel):
     steps: list[Step]
     dropped_already_read: list[str]
     dropped_friend_picks: list[str] = []
+    dropped_unsafe: list[str] = []
 
 
 def pick_run(saved: SavedPicks) -> PickRun | None:
@@ -392,6 +393,7 @@ def pick_run(saved: SavedPicks) -> PickRun | None:
         output_tokens=run.output_tokens, cost_usd=cost, steps=run.steps,
         dropped_already_read=run.dropped_already_read,
         dropped_friend_picks=run.dropped_friend_picks,
+        dropped_unsafe=run.dropped_unsafe,
     )  # fmt: skip
 
 
