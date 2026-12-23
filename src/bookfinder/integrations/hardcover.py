@@ -28,9 +28,9 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
-from bookfinder.reading_log import FinishedBookIn, ReadingLog
+from bookfinder.storage.reading_log import FinishedBookIn, ReadingLog
 
-logger = logging.getLogger("bookfinder.hardcover")
+logger = logging.getLogger("bookfinder.integrations.hardcover")
 
 SOURCE = "hardcover"
 READ_STATUS = 3

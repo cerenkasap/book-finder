@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from bookfinder.config import settings
 from bookfinder.main import app
-from bookfinder.suggestions import RateLimiter
+from bookfinder.storage.suggestions import RateLimiter
 
 STONER = {
     "title": "Stoner",
@@ -45,6 +45,14 @@ def test_shelf_page_fills_share_preview(client: TestClient) -> None:
     assert '<meta property="og:title" content="Ceren&#x27;s library">' in html
     assert "1 books read" in html or "1 book" in html
     assert "{{" not in html
+
+
+def test_pages_load_their_css_and_js(client: TestClient) -> None:
+    for page, name in (("/shelf", "shelf"), ("/me", "me")):
+        html = client.get(page).text
+        for asset in (f"/static/{name}.css", f"/static/{name}.js"):
+            assert asset in html
+            assert client.get(asset).status_code == 200, asset
 
 
 def test_shelf_can_be_turned_off(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -115,7 +123,7 @@ def test_rate_limiter_window() -> None:
 
 
 def test_library_title_reads_naturally(client: TestClient) -> None:
-    from bookfinder.main import library_title
+    from bookfinder.shelf import library_title
 
     assert library_title("Ceren") == "Ceren's library"
     assert library_title("My") == "My library"
@@ -137,7 +145,7 @@ def _png(rgb: tuple[int, int, int], border: bool = True) -> bytes:
 
 
 def test_dominant_color_skips_white_border() -> None:
-    from bookfinder.covers import dominant_color
+    from bookfinder.integrations.covers import dominant_color
 
     assert dominant_color(_png((30, 60, 120))) == "#1e3c78"
 
@@ -145,7 +153,7 @@ def test_dominant_color_skips_white_border() -> None:
 def test_spine_colors_fill_from_covers(client: TestClient) -> None:
     import httpx
 
-    from bookfinder.covers import fill_spine_colors
+    from bookfinder.integrations.covers import fill_spine_colors
 
     key = {"X-API-Key": "secret"}
     client.post(
@@ -164,7 +172,7 @@ def test_spine_colors_fill_from_covers(client: TestClient) -> None:
             return httpx.Response(200, content=_png((200, 120, 40)))
         return httpx.Response(404)
 
-    log = client.app.state.reading_log  # type: ignore[attr-defined]
+    log = client.app.state.services.reading_log  # type: ignore[attr-defined]
     assert fill_spine_colors(log, transport=httpx.MockTransport(handler)) == 1
     assert log.missing_spine_colors(10) == []  # the failed one is marked, not retried
     books = {b["title"]: b for b in client.get("/api/shelf").json()["books"]}
@@ -175,10 +183,10 @@ def test_spine_colors_fill_from_covers(client: TestClient) -> None:
 def test_suggestion_push_opens_the_private_page(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import bookfinder.main as main
+    import bookfinder.routes.suggestions as routes
 
     sent: list[dict[str, object]] = []
-    monkeypatch.setattr(main, "push", lambda title, message, **kw: sent.append(kw))
+    monkeypatch.setattr(routes, "push", lambda title, message, **kw: sent.append(kw))
     client.post(
         "/api/suggestions",
         json={"title": "Piranesi", "suggested_by": "Ada"},

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Reading Log</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>">
+<link rel="stylesheet" href="/static/me.css">
+</head>
+<body>
+
+<!-- Shown when the server asks for the app password -->
+<section class="lock" id="lock" hidden>
+  <form class="lock-card" id="lock-form">
+    <div style="font-size:2.6rem" aria-hidden="true">📚</div>
+    <h1>My Reading Log</h1>
+    <p>Enter your app password to open it.</p>
+    <input id="lock-key" type="password" autocomplete="current-password" placeholder="App password" aria-label="App password" required>
+    <button class="btn-primary" type="submit">Unlock</button>
+    <div class="error" id="lock-error" role="alert"></div>
+  </form>
+</section>
+
+<main class="wrap" id="app" hidden>
+  <header>
+    <h1>My Reading Log</h1>
+    <div class="sync">
+      <span class="sync-text" id="sync-text"></span>
+      <button class="btn-ghost" id="sync-btn" type="button">↻ Sync</button>
+      <div class="menu">
+        <button class="btn-ghost" id="menu-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="More options">⋯</button>
+        <div class="menu-list" id="menu" hidden>
+          <button type="button" id="open-shelf">View my public shelf ↗</button>
+          <button type="button" id="open-suggestions">Book suggestions from visitors</button>
+          <button type="button" id="recommend-now">Get new picks from Claude</button>
+          <button type="button" id="full-sync">Re-sync everything from Hardcover</button>
+          <button type="button" id="lock-btn">Lock (forget password on this device)</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="stats" id="stats"></section>
+
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="Search title or author…" aria-label="Search title or author">
+    <div class="chips" id="years"></div>
+  </div>
+
+  <section class="grid" id="grid"></section>
+  <div class="empty" id="empty" hidden></div>
+</main>
+
+<button class="btn-primary fab" id="add-btn" type="button" hidden>＋ Log a book</button>
+
+<dialog id="add-dlg">
+  <form class="dlg" id="add-form">
+    <h2>I finished a book</h2>
+    <label for="f-title">Title</label>
+    <input id="f-title" required maxlength="300" autocomplete="off">
+    <label for="f-author">Author</label>
+    <input id="f-author" required maxlength="200" autocomplete="off">
+    <div class="row">
+      <div>
+        <label for="f-date">Finished on</label>
+        <input id="f-date" type="date">
+      </div>
+      <div>
+        <label id="rating-lbl">Rating</label>
+        <div class="rating" id="f-rating" role="radiogroup" aria-labelledby="rating-lbl"></div>
+      </div>
+    </div>
+    <label for="f-notes">Notes (optional)</label>
+    <textarea id="f-notes" rows="3" maxlength="2000" placeholder="What stayed with you?"></textarea>
+    <div class="dlg-actions">
+      <button class="btn-ghost" type="button" id="add-cancel">Cancel</button>
+      <button class="btn-primary" type="submit" id="add-save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="detail-dlg">
+  <div class="dlg">
+    <div class="detail">
+      <div id="d-cover"></div>
+      <div>
+        <h2 id="d-title"></h2>
+        <div id="d-author"></div>
+        <div class="stars" id="d-stars"></div>
+        <div class="meta" id="d-meta"></div>
+      </div>
+    </div>
+    <div class="note" id="d-notes" hidden></div>
+    <div class="desc" id="d-desc"></div>
+    <div class="dlg-actions"><button class="btn-ghost" type="button" id="d-close">Close</button></div>
+  </div>
+</dialog>
+
+<dialog id="sugg-dlg">
+  <div class="dlg">
+    <h2>Suggestions from visitors</h2>
+    <p class="meta" style="color:var(--muted);margin:.2rem 0 1rem">Approved ones appear on your public shelf.</p>
+    <div id="sugg-list"></div>
+    <div class="dlg-actions"><button class="btn-ghost" type="button" id="sugg-close">Close</button></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="/static/me.js"></script>
+</body>
+</html>

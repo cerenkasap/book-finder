@@ -13,12 +13,12 @@ from typing import Protocol
 
 import httpx
 
-from bookfinder.covers import dominant_color
-from bookfinder.hardcover import CatalogBook
+from bookfinder.integrations.covers import dominant_color
+from bookfinder.integrations.hardcover import CatalogBook
 from bookfinder.library import normalize_title
-from bookfinder.suggestions import BookDetails, Suggestion, SuggestionStore
+from bookfinder.storage.suggestions import BookDetails, Suggestion, SuggestionStore
 
-logger = logging.getLogger("bookfinder.book_details")
+logger = logging.getLogger("bookfinder.integrations.book_details")
 
 
 class Catalog(Protocol):

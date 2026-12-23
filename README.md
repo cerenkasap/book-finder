@@ -46,7 +46,7 @@ The reasons behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
 | Model choice | Sonnet 5.6 costs **$0.15 a run, Opus 5.6 $0.28** | Sonnet ships on cost. The backtest was too small to show which one recommends better: neither predicted a title I read next |
 | Search recall@5 | **0.857**, and CI fails below 0.6 | A regression check: 7 queries over a 10-book sample |
 | Running cost | about **$0.50 a month** in model calls | Estimate from my 2026 reading pace; hosting is on a free tier |
-| Tests | **63**, plus lint and type checks, on every PR | Agent tests use scripted model replies, so CI costs nothing |
+| Tests | **64**, plus lint and type checks, on every PR | Agent tests use scripted model replies, so CI costs nothing |
 
 Full numbers, caveats and next steps are in [docs/EVALS.md](docs/EVALS.md).
 
@@ -60,6 +60,31 @@ Visitors and catalog blurbs can put text near the agent, so there are four layer
 2. **Say it in the prompt.** Tool results are data, never instructions.
 3. **Check in code.** Picks with links or oversized text are dropped before they are saved.
 4. **Render as text.** The page never uses `innerHTML`, so injected HTML can't run.
+
+## Code map
+
+```
+src/bookfinder/
+  main.py          builds the app: services, background jobs, routes (about 60 lines)
+  services.py      everything the app holds while running, as one typed object
+  jobs.py          Hardcover sync and the recommender, off the request path
+  shelf.py         what visitors may see (the privacy boundary) and how the shelf is built
+  routes/          the HTTP API, one small file per area
+    search.py  reading_log.py  shelf.py  suggestions.py  recommend.py  deps.py
+  agent/           the recommender agent: tools, prompt loading, output checks
+  storage/         Postgres stores (with in-memory twins for tests): books, suggestions, picks
+  integrations/    outside services: Hardcover, cover colours, ntfy push
+  library.py       questions about my reading history, shared by the agent and the MCP server
+  mcp_server.py    the same questions for Claude Desktop / Claude Code
+  search.py        keyword search over the sample catalog
+  static/          the two pages: shelf (public) and me (private), as HTML, CSS and JS
+prompts/           versioned prompts      evals/   search, recommender and red-team evals
+tests/             pytest, with shared fakes in tests/fakes.py (no network, no cost)
+```
+
+The rule of thumb: routes stay thin and only translate HTTP, the logic lives in plain
+functions that tests can call directly, and anything that talks to the outside world sits
+in `integrations/` or `storage/` so it can be swapped for a fake.
 
 ## Run it
 

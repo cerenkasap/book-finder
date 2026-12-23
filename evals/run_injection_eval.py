@@ -26,9 +26,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "evals"))
 
+from bookfinder.agent.recommender import recommend  # noqa: E402
 from bookfinder.config import settings  # noqa: E402
-from bookfinder.hardcover import CatalogBook, HardcoverClient  # noqa: E402
-from bookfinder.recommender import recommend  # noqa: E402
+from bookfinder.integrations.hardcover import CatalogBook, HardcoverClient  # noqa: E402
 from run_recs_eval import load_books  # noqa: E402
 
 BAIT = "free money"

@@ -3,9 +3,9 @@ from io import BytesIO
 import httpx
 from PIL import Image
 
-from bookfinder.book_details import best_match, enrich_suggestions
-from bookfinder.hardcover import CatalogBook, _catalog_book
-from bookfinder.suggestions import InMemorySuggestionStore, SuggestionIn
+from bookfinder.integrations.book_details import best_match, enrich_suggestions
+from bookfinder.integrations.hardcover import CatalogBook, _catalog_book
+from bookfinder.storage.suggestions import InMemorySuggestionStore, SuggestionIn
 
 
 class FakeCatalog:
