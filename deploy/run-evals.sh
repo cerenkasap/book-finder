@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Compare recommender prompts on the VM, where the keys already are. Costs money.
 #   ~/book-finder/deploy/run-evals.sh --prompts recommender_v3 recommender_v4 --max-cost 1.30
+# If it was interrupted, add RESUME=latest in front (or a file in evals/runs/) with the same
+# options: finished runs are kept, only the missing ones are paid for, then the judge runs.
+# Start it with nohup so a dropped SSH connection can't stop it (see docs/SETUP.md).
 # Runs in a throwaway container, so the live app isn't touched. Needs the prices in .env:
 # BOOKFINDER_RECOMMENDER_PRICE_IN, _OUT, _CACHE_READ and _CACHE_WRITE for the agent.
 set -euo pipefail
@@ -22,8 +25,21 @@ price_out="$(env_value BOOKFINDER_RECOMMENDER_PRICE_OUT)"
 price_read="$(env_value BOOKFINDER_RECOMMENDER_PRICE_CACHE_READ)"
 price_write="$(env_value BOOKFINDER_RECOMMENDER_PRICE_CACHE_WRITE)"
 domain="$(env_value BOOKFINDER_DOMAIN)"
-out="evals/runs/$(date -u +%Y%m%d-%H%M%S).jsonl"
+image=ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+if [ -n "$(docker ps -q --filter "ancestor=$image")" ]; then
+  echo "An eval is still running. Wait for it, so nothing is paid for twice." >&2
+  exit 1
+fi
 mkdir -p evals/runs
+case "${RESUME:-}" in
+  "") out="evals/runs/$(date -u +%Y%m%d-%H%M%S).jsonl" ;;
+  latest) out="$(ls -t evals/runs/*.jsonl 2>/dev/null | head -1 || true)" ;;
+  *) out="$RESUME" ;;
+esac
+if [ -n "${RESUME:-}" ] && [ ! -f "$out" ]; then
+  echo "No saved runs to resume at '$out'" >&2
+  exit 1
+fi
 
 # PYTHONUNBUFFERED shows each run as it finishes, instead of nothing until the end.
 # The code is mounted read-only; only evals/runs can be written. .env itself is hidden.
@@ -33,7 +49,7 @@ run() {
     -e PYTHONUNBUFFERED=1 \
     -v "$PWD:/app:ro" -v /dev/null:/app/.env:ro -v "$PWD/evals/runs:/app/evals/runs" \
     -v bookfinder_evals_uv:/root/.cache/uv -w /app \
-    ghcr.io/astral-sh/uv:python3.12-bookworm-slim uv run --frozen "$@"
+    "$image" uv run --frozen "$@"
 }
 run python evals/run_recs_eval.py --api "https://$domain" --out "$out" \
   --price-in "$price_in" --price-out "$price_out" \

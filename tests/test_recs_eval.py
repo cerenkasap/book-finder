@@ -1,10 +1,15 @@
 """The recommender eval's own logic: no network, no key, no cost."""
 
+import json
+from pathlib import Path
+
+import pytest
+
 from bookfinder.agent.recommender import Pick, load_prompt
 from bookfinder.integrations.hardcover import CatalogBook
 from bookfinder.library import LoggedBook
 from recs_metrics import cites_log, cosine, genre_profile, is_title_lookup, score_run, windows
-from run_recs_eval import summarize
+from run_recs_eval import finished_runs, summarize
 
 
 def book(title: str, author: str = "A", day: int = 1, genres: list[str] | None = None):
@@ -77,6 +82,20 @@ def test_summary_compares_only_finished_pairs() -> None:
             row("v3", 2, 1.0)]  # fmt: skip
     line = summarize(rows, ["v3", "v4"]).splitlines()[1]
     assert line.split() == ["in_catalog", "0.77", "1.00", "1/0/0"]
+
+
+def test_resume_keeps_finished_runs_but_never_mixes_windows(tmp_path: Path) -> None:
+    out = tmp_path / "runs.jsonl"
+    splits = [([book("Old")], [book("Hidden")])]
+    assert finished_runs(out, splits) == []
+    row = {"prompt": "v3", "window": 0, "rep": 0, "hidden": ["Hidden"]}
+    out.write_text(json.dumps(row) + "\n")
+    assert finished_runs(out, splits) == [row]
+    with pytest.raises(SystemExit, match="different reading log"):
+        finished_runs(out, [([book("Old")], [book("Something newer")])])
+    out.write_text(json.dumps(row) + '\n{"prompt": "v4"')
+    with pytest.raises(SystemExit, match="line 2 is cut off"):
+        finished_runs(out, splits)
 
 
 def test_every_live_prompt_keeps_the_safety_rules() -> None:
