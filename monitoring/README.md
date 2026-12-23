@@ -21,6 +21,7 @@ Open `https://bookfinder-kuma-<random>.fly.dev` and create the admin account imm
 | Monitor | Type | Target | Interval |
 |---|---|---|---|
 | App up | HTTP(s) - Keyword | `https://<domain>/health`, keyword `ok` | 60 s |
+| Recommender | HTTP(s) | `https://<domain>/health/jobs` | 5 min |
 | Form page | HTTP(s) | `https://<domain>/` | 5 min |
 | Hardcover sync | Push | copy its push URL into `BOOKFINDER_HEARTBEAT_URL` on the VM | heartbeat 3600 s |
 

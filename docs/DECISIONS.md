@@ -54,9 +54,9 @@ Write one short entry per decision: what, why, what breaks at scale.
   (streamable HTTP) MCP endpoint would need OAuth for Claude's connectors; worth it only if
   more people use it. Tools are small and typed (structured output), read-only ones are
   annotated, and writes only happen when asked. The same tools will back the recommender agent.
-- **Recommender agent on the Messages API tool runner, inside the app.** The tools are my
+- **Recommender agent on the Messages API tool runner.** The tools are my
   own Python functions over the reading log, so the SDK's tool runner is the least code:
-  no separate service, no sandbox to pay for, and it reuses the MCP server's library code.
+  no sandbox to pay for, and it reuses the MCP server's library code.
   Managed Agents would make sense if the agent needed files or long sessions. Sonnet 5.6 at
   medium effort, with server-side fallbacks on so a refusal still returns picks.
 - **Sonnet 5.6 by default, not Opus.** Picks run after every new book, so freshness
@@ -169,3 +169,19 @@ Write one short entry per decision: what, why, what breaks at scale.
   stuck worker that wakes up late is refused. Claude's answer is saved on the job before it is
   delivered, so a retry doesn't pay again, and delivering the same job twice changes nothing.
   The one gap left: a crash after Claude answers but before that save costs a second run.
+
+- **The recommender is its own service.** Version 1 was one app on purpose: split only when
+  there is a reason. There is one now. The agent is slow, costs money and depends on two
+  outside APIs, while the shelf must stay fast and up. As its own container it can be down,
+  restarted or changed without touching the site, and a deploy waits for a run in progress
+  instead of throwing away a paid answer. Search, the shelf and the sync stay together: they
+  share the same tables, and splitting them would only add network calls.
+- **It asks the web app for books instead of reading the tables.** Two services on the same
+  tables can't change apart. The recommender gets books over HTTP and sends picks back, and its
+  database login can use the `jobs` table only, so Postgres enforces the rule. The Claude key
+  now lives in that container and not in the one the internet reaches.
+- **One repo and one Postgres server.** Separate repos and databases pay off when separate
+  teams own them. Here they would add work and no safety that the login doesn't already give.
+- **`/health/jobs` for the monitor.** The site looks healthy without the recommender, so a
+  plain check would never notice it is gone. This one fails when a job has been due for 15
+  minutes and nobody has taken it.

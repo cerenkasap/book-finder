@@ -4,6 +4,7 @@ Where things live:
   services.py  what the app holds while running (stores, clients)
   jobs.py      Hardcover sync and the recommender, off the request path
   worker.py    takes jobs from the queue, with retries
+  recommend_job.py, recommender_service.py  the recommender, which runs as its own service
   shelf.py     what visitors may see on the public shelf
   routes/      one small file per area of the HTTP API
   static/      the two pages: shelf (public) and me (private), as HTML, CSS and JS
@@ -23,7 +24,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 
 from bookfinder.jobs import start_recommend_worker, sync_forever
-from bookfinder.routes import picks, reading_log, recommend, search, shelf, suggestions
+from bookfinder.routes import internal, picks, reading_log, recommend, search, shelf, suggestions
 from bookfinder.services import build_services
 
 logger = logging.getLogger("bookfinder")
@@ -37,7 +38,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         tasks.append(asyncio.create_task(sync_forever(services, services.sync_status.auto_minutes)))
     stop = threading.Event()
     if services.anthropic:
-        start_recommend_worker(services, stop)
+        start_recommend_worker(services, services.anthropic, stop)
     yield
     stop.set()
     for t in tasks:
@@ -45,7 +46,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 
 app = FastAPI(title="Book Finder", version="0.1.0", lifespan=lifespan)
-for module in (search, reading_log, shelf, suggestions, recommend, picks):
+for module in (search, reading_log, shelf, suggestions, recommend, picks, internal):
     app.include_router(module.router)
 # The pages' CSS and JS. The HTML itself is served by the routes, which fill in a few tags.
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")

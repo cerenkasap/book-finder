@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -54,9 +54,24 @@ class Settings(BaseSettings):
     # Prompt caching has its own prices: reading repeats is cheaper, storing new text dearer.
     recommender_price_cache_read: float | None = None
     recommender_price_cache_write: float | None = None
+    # Services. True on the web app when a separate recommender service takes the jobs.
+    recommender_service: bool = False
+    # Shared by the web app and the recommender, for /internal. Unset = /internal is closed.
+    service_key: str | None = None
+    # Password for the `bookfinder_jobs` login, which can use the jobs table and nothing else.
+    # The web app creates the login at startup. Unset = no such login.
+    jobs_db_password: str | None = None
+    # Where the recommender service finds the web app.
+    web_url: str = "http://localhost:8000"
     # Run after you log a new book, at most once per this many days (batches a busy week).
     # Unset = only when you press the button. No new books = no run = no cost.
     recommend_min_days: int | None = 1
+
+    @field_validator("recommender_service", mode="before")
+    @classmethod
+    def _empty_is_off(cls, value: object) -> object:
+        """docker-compose.yml passes an empty string when there is no Claude key."""
+        return value or False
 
 
 settings = Settings()

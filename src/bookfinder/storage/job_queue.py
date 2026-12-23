@@ -26,11 +26,14 @@ from typing import Any, Literal, Protocol
 
 import psycopg
 import psycopg.errors
+from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 JobStatus = Literal["waiting", "running", "done", "failed"]
+
+RECOMMEND = "recommend"  # the job kind, and its dedupe key: one waiting run is enough
 
 LEASE = timedelta(minutes=5)
 MAX_ATTEMPTS = 3
@@ -95,6 +98,9 @@ class JobQueue(Protocol):
         ...
 
     def latest(self, kind: str) -> Job | None: ...
+    def overdue(self, by: timedelta) -> bool:
+        """Is any job this late to start, or this long past an expired claim?"""
+        ...
 
 
 class InMemoryJobQueue:
@@ -224,6 +230,15 @@ class InMemoryJobQueue:
                 (j for j in self._jobs.values() if j.kind == kind),
                 key=lambda j: j.id,
                 default=None,
+            )
+
+    def overdue(self, by: timedelta) -> bool:
+        limit = datetime.now(UTC) - by
+        with self._lock:
+            return any(
+                (j.status == "waiting" and j.run_at < limit)
+                or (j.status == "running" and j.lease_until is not None and j.lease_until < limit)
+                for j in self._jobs.values()
             )
 
 
@@ -370,3 +385,33 @@ class PostgresJobQueue:
                 "SELECT * FROM jobs WHERE kind = %s ORDER BY id DESC LIMIT 1", (kind,)
             ).fetchone()
         return Job(**row) if row else None
+
+    def overdue(self, by: timedelta) -> bool:
+        with psycopg.connect(self.url) as conn:
+            row = conn.execute(
+                """
+                SELECT EXISTS (SELECT 1 FROM jobs
+                    WHERE (status = 'waiting' AND run_at < now() - %s)
+                       OR (status = 'running' AND lease_until < now() - %s))
+                """,
+                (by, by),
+            ).fetchone()
+        return bool(row and row[0])
+
+
+JOBS_LOGIN = "bookfinder_jobs"
+
+
+def create_jobs_login(url: str, password: str) -> None:
+    """A database login for the workers: it can take and update jobs, and nothing else.
+
+    Runs at every start, so changing the password in .env is enough to change it here.
+    """
+    login = sql.Identifier(JOBS_LOGIN)
+    with psycopg.connect(url) as conn:
+        exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (JOBS_LOGIN,)).fetchone()
+        verb = sql.SQL("ALTER" if exists else "CREATE")
+        conn.execute(
+            sql.SQL("{} ROLE {} LOGIN PASSWORD {}").format(verb, login, sql.Literal(password))
+        )
+        conn.execute(sql.SQL("GRANT SELECT, UPDATE ON jobs TO {}").format(login))

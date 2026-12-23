@@ -8,24 +8,28 @@ import os
 import threading
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
-from functools import partial
 from types import SimpleNamespace
 from typing import Any, cast
 
 import httpx2
 import psycopg
+import psycopg.errors
 import pytest
+from psycopg.conninfo import make_conninfo
 
-from bookfinder import jobs as background
+from bookfinder import recommend_job
 from bookfinder.agent.recommender import Pick, RunResult
 from bookfinder.config import settings
-from bookfinder.services import RECOMMEND, Services, ask_for_picks_on_new_book
+from bookfinder.jobs import LocalWebApp
+from bookfinder.services import Services, ask_for_picks_on_new_book
 from bookfinder.storage.job_queue import (
+    RECOMMEND,
     REPLACED,
     InMemoryJobQueue,
     Job,
     JobQueue,
     PostgresJobQueue,
+    create_jobs_login,
 )
 from bookfinder.storage.picks import InMemoryPickStore, PostgresPickStore
 from bookfinder.storage.reading_log import FinishedBookIn, InMemoryReadingLog, PostgresReadingLog
@@ -235,16 +239,17 @@ def paid_runs(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[int]]:
         runs.append(1)
         return RUN
 
-    monkeypatch.setattr(background, "recommend", fake)
+    monkeypatch.setattr(recommend_job, "recommend", fake)
     monkeypatch.setattr(settings, "ntfy_topic", None)
     yield runs
 
 
-def make_services(queue: JobQueue, picks: Any) -> Services:
-    return cast(Services, SimpleNamespace(
-        jobs=queue, picks=picks, anthropic=object(), hardcover=None,
-        reading_log=InMemoryReadingLog(), suggestions=InMemorySuggestionStore(),
-    ))  # fmt: skip
+def make_handler(queue: JobQueue, picks: Any) -> Any:
+    services = SimpleNamespace(
+        picks=picks, reading_log=InMemoryReadingLog(), suggestions=InMemorySuggestionStore()
+    )
+    web = LocalWebApp(cast(Services, services))
+    return recommend_job.recommend_handler(queue, web, cast(Any, object()), None)
 
 
 def test_a_failed_delivery_does_not_pay_for_claude_twice(
@@ -259,7 +264,7 @@ def test_a_failed_delivery_does_not_pay_for_claude_twice(
             return super().replace(*args, **kwargs)
 
     picks = FlakyPicks()
-    handler = partial(background.handle_recommend, make_services(queue, picks))
+    handler = make_handler(queue, picks)
     job = ask(queue)
     work_once(queue, RECOMMEND, handler, print)
     picks.down = False
@@ -282,8 +287,8 @@ def test_a_run_without_picks_is_not_repeated(
     queue: JobQueue, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Before the queue, an empty answer looked like "never ran" and was paid for hourly."""
-    monkeypatch.setattr(background, "recommend", lambda *a: RUN.model_copy(update={"picks": []}))
-    handler = partial(background.handle_recommend, make_services(queue, InMemoryPickStore()))
+    monkeypatch.setattr(recommend_job, "recommend", lambda *a: RUN.model_copy(update={"picks": []}))
+    handler = make_handler(queue, InMemoryPickStore())
     ask(queue)
     assert work_once(queue, RECOMMEND, handler, print)
     assert not work_once(queue, RECOMMEND, handler, print)
@@ -297,8 +302,8 @@ def test_a_wrong_claude_key_fails_at_once(queue: JobQueue, monkeypatch: pytest.M
         response = httpx2.Response(401, request=request)
         raise anthropic.AuthenticationError("invalid x-api-key", response=response, body=None)
 
-    monkeypatch.setattr(background, "recommend", denied)
-    handler = partial(background.handle_recommend, make_services(queue, InMemoryPickStore()))
+    monkeypatch.setattr(recommend_job, "recommend", denied)
+    handler = make_handler(queue, InMemoryPickStore())
     job, told = ask(queue), []
     work_once(queue, RECOMMEND, handler, told.append)
     assert current(queue, job).attempts == 1 and "invalid x-api-key" in str(told[0].error)
@@ -351,3 +356,40 @@ def test_a_book_and_its_job_are_saved_together_or_not_at_all() -> None:
     with pytest.raises(RuntimeError):
         log.add(FinishedBookIn(title="Dune", author="Frank Herbert"))
     assert log.recent() == []
+
+
+# ------------------------------------------------------------------ is anyone working?
+
+
+def test_overdue_spots_a_missing_worker(queue: JobQueue) -> None:
+    late = timedelta(minutes=15)
+    assert not queue.overdue(late)
+    job = ask(queue)
+    assert not queue.overdue(late)  # just asked
+    change(queue, job.id, run_at=PAST)
+    assert queue.overdue(late)
+    claimed(queue)
+    assert not queue.overdue(late)  # someone has it
+    change(queue, job.id, lease_until=PAST)
+    assert queue.overdue(late)  # and then died
+
+
+@needs_postgres
+def test_the_workers_login_can_use_jobs_and_nothing_else() -> None:
+    assert URL is not None
+    PostgresReadingLog(URL).init_schema()
+    with psycopg.connect(URL) as conn:
+        conn.execute("TRUNCATE jobs")
+    create_jobs_login(URL, "first")
+    create_jobs_login(URL, "it's changed")  # runs at every start
+    worker_url = make_conninfo(URL, user="bookfinder_jobs", password="it's changed")
+    worker = PostgresJobQueue(worker_url)
+    ask(PostgresJobQueue(URL))
+    job = claimed(worker)
+    assert worker.renew(job) and worker.save_result(job, {"picks": []}) and worker.complete(job)
+    for private in ("finished_books", "suggestions", "picks"):
+        with (
+            psycopg.connect(worker_url) as conn,
+            pytest.raises(psycopg.errors.InsufficientPrivilege),
+        ):
+            conn.execute(cast(Any, f"SELECT * FROM {private}"))

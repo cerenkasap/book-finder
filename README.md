@@ -19,7 +19,7 @@ reading shelf.** Built with Claude, FastAPI and Postgres, with an MCP server and
   already suggested, and any pick containing a link, whatever the model returns.
 - **Opens my library to Claude.** An MCP server lets Claude Desktop or Claude Code answer
   questions such as "what did I read in 2025?".
-- **Survives failures.** Runs go through a job queue in Postgres: three attempts at most, no
+- **Survives failures.** The recommender is its own service, fed by a job queue in Postgres: three attempts at most, no
   double runs, and an answer that is already paid for is never bought twice.
 - **Runs in production.** It syncs from Hardcover, takes suggestions from visitors (rate
   limited, and approved by me), and sends push notifications.
@@ -34,9 +34,9 @@ flowchart LR
   HC[Hardcover] -- finished books --> API
   API <--> DB[(Postgres)]
   API -- new book: queue a job --> DB
-  DB -- next job --> AG[Recommender agent<br/>Claude Sonnet 5.6]
+  DB -- next job --> AG[Recommender service<br/>Claude Sonnet 5.6 agent]
+  AG -- asks for books,<br/>sends back picks --> API
   AG -- catalog search --> HC
-  AG -- picks + trace --> DB
   API -- push --> N[ntfy on my phone]
 ```
 
@@ -93,7 +93,9 @@ Visitors and catalog blurbs can put text near the agent, so there are four layer
 src/bookfinder/
   main.py          builds the app: services, background jobs, routes (about 60 lines)
   services.py      everything the app holds while running, as one typed object
-  jobs.py          Hardcover sync and the recommender, off the request path
+  jobs.py          Hardcover sync, and the web app's side of a recommender job
+  recommender_service.py  the recommender as its own service (its own container)
+  recommend_job.py what one recommender job does, step by step
   worker.py        takes jobs from the queue: retries, limits, crash recovery
   shelf.py         what visitors may see (the privacy boundary) and how the shelf is built
   routes/          the HTTP API, one small file per area

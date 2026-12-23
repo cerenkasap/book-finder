@@ -6,6 +6,12 @@ services:
   api:
     ports: !reset []
     restart: unless-stopped
+    environment:
+      BOOKFINDER_SERVICE_KEY: ${BOOKFINDER_SERVICE_KEY:?run deploy/deploy.sh again, it creates this}
+      BOOKFINDER_JOBS_DB_PASSWORD: ${BOOKFINDER_JOBS_DB_PASSWORD:?run deploy/deploy.sh again, it creates this}
+
+  recommender:
+    restart: unless-stopped
 
   db:
     ports: !reset []

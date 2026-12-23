@@ -96,7 +96,8 @@ After you log a new book (at most once a day; or from the ⋯ menu, "Get new pic
 puts 5 books on the shelf under *Picked for me by Claude*, each with a one-line reason you
 see on hover. Your phone gets an ntfy push with the list.
 
-Runs go through a job queue. If one fails it is tried up to three times, then you get a push
+The agent runs in its own container, `recommender`, and takes its work from a job queue. See
+it with `docker compose logs recommender`. If a run fails it is tried up to three times, then you get a push
 and the reason shows on /me. To look at the queue yourself:
 `SELECT id, status, attempts, run_at, error FROM jobs ORDER BY id DESC LIMIT 10;`
 
@@ -133,7 +134,9 @@ curl -fsSL https://raw.githubusercontent.com/cerenkasap/book-finder/main/deploy/
 ~/book-finder/deploy/deploy.sh
 ```
 
-This runs the API, Postgres and Caddy (automatic HTTPS on `<ip>.sslip.io`), with a
+This runs the web app, the recommender, Postgres and Caddy (automatic HTTPS on
+`<ip>.sslip.io`). The script creates the secrets the services use between themselves
+(`BOOKFINDER_SERVICE_KEY`, `BOOKFINDER_JOBS_DB_PASSWORD`) and keeps them in `.env`. There is a
 nightly `pg_dump` backup. Monitoring runs elsewhere on purpose: see [`monitoring/`](../monitoring/README.md).
 
 ## Compare recommender prompts (costs money)
