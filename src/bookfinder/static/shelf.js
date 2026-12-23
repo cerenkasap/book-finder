@@ -126,8 +126,10 @@ function render() {
   $("hint").hidden = books.length === 0;
 
   const recs = data.suggestions;
-  $("rec-count").textContent = recs.length
-    ? `${recs.length} recommendation${recs.length === 1 ? "" : "s"} so far` : "Be the first to recommend one";
+  // Each shelf carries its own count, so a number never sits above the wrong row.
+  $("rec-count").textContent = "Be the first to recommend one";
+  $("rec-count").hidden = recs.length > 0;
+  $("rec-label").textContent = recs.length === 1 ? "1 recommended by a friend" : `${recs.length} recommended by friends`;
   $("rec-shelf").hidden = recs.length === 0;
   $("rec-row").replaceChildren(...recs.map((s, i) => {
     // Same card and colours as the books I read, from the catalog when the book was found.
@@ -139,6 +141,7 @@ function render() {
   // The recommender agent's picks: the hover card shows why each was chosen.
   const picks = data.picks || [];
   $("pick-shelf").hidden = picks.length === 0;
+  $("pick-label").textContent = `${picks.length} picked for me by Claude, from my reading history`;
   $("pick-row").replaceChildren(...picks.map((p, i) => spine({
     title: p.title, author: p.author,
     meta: p.reason,
