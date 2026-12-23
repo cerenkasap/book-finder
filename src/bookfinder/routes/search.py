@@ -1,8 +1,10 @@
-"""Vibe search over the sample catalog, plus the health check."""
+"""Vibe search over the sample catalog, plus the health checks."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from datetime import timedelta
+
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
 
 from bookfinder.config import settings
@@ -10,6 +12,8 @@ from bookfinder.routes.deps import ServicesDep
 from bookfinder.search import Book
 
 router = APIRouter(tags=["search"])
+
+OVERDUE = timedelta(minutes=15)
 
 
 class SearchHit(BaseModel):
@@ -24,6 +28,18 @@ class SearchResponse(BaseModel):
 
 @router.get("/health")
 def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@router.get("/health/jobs")
+def jobs_health(services: ServicesDep, response: Response) -> dict[str, str]:
+    """503 when work is due but nobody takes it, e.g. the recommender service is down.
+
+    The website looks fine without the recommender, so /health alone would never show this.
+    """
+    if services.recommender_on and services.jobs.overdue(OVERDUE):
+        response.status_code = 503
+        return {"status": "stuck"}
     return {"status": "ok"}
 
 

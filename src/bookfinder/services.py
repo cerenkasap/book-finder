@@ -22,7 +22,13 @@ from bookfinder.storage.feedback import (
     InMemoryFeedbackStore,
     PostgresFeedbackStore,
 )
-from bookfinder.storage.job_queue import InMemoryJobQueue, JobQueue, PostgresJobQueue
+from bookfinder.storage.job_queue import (
+    RECOMMEND,
+    InMemoryJobQueue,
+    JobQueue,
+    PostgresJobQueue,
+    create_jobs_login,
+)
 from bookfinder.storage.picks import InMemoryPickStore, PickStore, PostgresPickStore
 from bookfinder.storage.reading_log import (
     InMemoryReadingLog,
@@ -39,7 +45,6 @@ from bookfinder.storage.suggestions import (
 
 logger = logging.getLogger("bookfinder")
 
-RECOMMEND = "recommend"  # the job kind, and its dedupe key: one waiting run is enough
 # Lets a sync finish storing its other new books before the agent reads the log.
 SETTLE = timedelta(minutes=2)
 
@@ -62,10 +67,15 @@ class Services:
     picks: PickStore
     jobs: JobQueue
     feedback: FeedbackStore  # my 👍/👎 on the picks
-    anthropic: anthropic.Anthropic | None  # None: the recommender is off
+    anthropic: anthropic.Anthropic | None  # only when this app runs the recommender itself
     hardcover: HardcoverClient | None  # None: sync and catalog search are off
     sync_status: SyncStatus
     suggest_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(limit=5, window=3600))
+
+    @property
+    def recommender_on(self) -> bool:
+        """Is anyone taking recommend jobs: the separate service, or this app?"""
+        return settings.recommender_service or self.anthropic is not None
 
 
 def ask_for_picks_on_new_book(jobs: JobQueue) -> OnNewBook | None:
@@ -82,9 +92,18 @@ def make_reading_log(on_new_book: OnNewBook | None) -> ReadingLog:
     if settings.database_url:
         log = PostgresReadingLog(settings.database_url, on_new_book)
         log.init_schema()
+        if settings.jobs_db_password:
+            create_jobs_login(settings.database_url, settings.jobs_db_password)
         return log
     logger.warning("BOOKFINDER_DATABASE_URL not set: reading log is in memory only")
     return InMemoryReadingLog(on_new_book)
+
+
+def make_claude() -> anthropic.Anthropic | None:
+    """None when the recommender runs as its own service: then only that one holds the key."""
+    if settings.recommender_service or not os.environ.get("ANTHROPIC_API_KEY"):
+        return None
+    return anthropic.Anthropic()  # reads ANTHROPIC_API_KEY itself
 
 
 def build_services() -> Services:
@@ -100,8 +119,7 @@ def build_services() -> Services:
         suggestions=PostgresSuggestionStore(db) if db else InMemorySuggestionStore(),
         picks=PostgresPickStore(db) if db else InMemoryPickStore(),
         feedback=PostgresFeedbackStore(db) if db else InMemoryFeedbackStore(),
-        # The SDK reads ANTHROPIC_API_KEY itself; without it the recommender stays off.
-        anthropic=anthropic.Anthropic() if os.environ.get("ANTHROPIC_API_KEY") else None,
+        anthropic=make_claude(),
         hardcover=hardcover,
         sync_status=SyncStatus(enabled=hardcover is not None, auto_minutes=auto),
     )

@@ -1,7 +1,6 @@
 """The agent loop against a scripted fake API: no network, no key, no cost."""
 
 import json
-from functools import partial
 from typing import Any
 
 import anthropic
@@ -125,9 +124,10 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
     from fastapi.testclient import TestClient
 
     from bookfinder.config import settings
-    from bookfinder.jobs import handle_recommend
+    from bookfinder.jobs import LocalWebApp
     from bookfinder.main import app
-    from bookfinder.services import RECOMMEND
+    from bookfinder.recommend_job import recommend_handler
+    from bookfinder.storage.job_queue import RECOMMEND
     from bookfinder.worker import work_once
 
     monkeypatch.setattr(settings, "database_url", None)
@@ -147,7 +147,10 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
         assert res.status_code == 202, res.text  # queued: the request doesn't wait for Claude
         assert client.post("/recommend", headers=key).json()["id"] == res.json()["id"]
         services = app.state.services
-        assert work_once(services.jobs, RECOMMEND, partial(handle_recommend, services), print)
+        handler = recommend_handler(
+            services.jobs, LocalWebApp(services), services.anthropic, services.hardcover
+        )
+        assert work_once(services.jobs, RECOMMEND, handler, print)
         job = client.get(f"/recommend/jobs/{res.json()['id']}", headers=key).json()
         assert job["status"] == "done"
         assert job["picks"] == ["Klara and the Sun", "Jonathan Strange & Mr Norrell"]

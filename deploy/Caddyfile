@@ -1,5 +1,8 @@
 {$BOOKFINDER_DOMAIN} {
 	encode gzip
+	# Only for the services on this server, never from the internet.
+	@internal path /internal /internal/*
+	respond @internal 404
 	reverse_proxy api:8000
 }
 

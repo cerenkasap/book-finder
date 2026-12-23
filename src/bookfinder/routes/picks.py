@@ -6,9 +6,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from bookfinder.routes.deps import Private, ServicesDep
-from bookfinder.services import RECOMMEND
 from bookfinder.storage.feedback import FeedbackSummary, Vote
-from bookfinder.storage.job_queue import REPLACED
+from bookfinder.storage.job_queue import RECOMMEND, REPLACED
 
 router = APIRouter(tags=["recommender"])
 

@@ -12,8 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from bookfinder.routes.deps import Private, ServicesDep
-from bookfinder.services import RECOMMEND
-from bookfinder.storage.job_queue import Job, JobStatus
+from bookfinder.storage.job_queue import RECOMMEND, Job, JobStatus
 
 router = APIRouter(tags=["recommender"])
 
@@ -36,7 +35,7 @@ class JobView(BaseModel):
 @router.post("/recommend", response_model=JobView, status_code=202, dependencies=Private)
 def recommend_now(services: ServicesDep) -> JobView:
     """Joins the run in progress, if there is one, so pressing twice never pays twice."""
-    if services.anthropic is None:
+    if not services.recommender_on:
         raise HTTPException(status_code=503, detail="Set ANTHROPIC_API_KEY to enable picks")
     running = services.jobs.active(RECOMMEND)
     return JobView.of(running or services.jobs.enqueue(RECOMMEND, dedupe_key=RECOMMEND))
