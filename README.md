@@ -13,6 +13,8 @@ reading shelf.** Built with Claude, FastAPI and Postgres, with an MCP server and
   catalog through tools, then returns typed picks, each with a reason.
 - **Shows its work.** "How Claude picked these" on the live page lists every tool call, plus
   the tokens, time and cost of the run.
+- **Learns what "good" means from me.** I rate each pick 👍 or 👎 on my private page. Votes
+  are stored per run and per model, and the live trace shows the share I liked.
 - **Doesn't rely on the prompt alone.** Code removes books I've already read, books friends
   already suggested, and any pick containing a link, whatever the model returns.
 - **Opens my library to Claude.** An MCP server lets Claude Desktop or Claude Code answer
@@ -64,7 +66,8 @@ The reasons behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
 | Model choice | Sonnet 5.6 costs **$0.15 a run, Opus 5.6 $0.28** | Sonnet ships on cost. The backtest was too small to show which one recommends better: neither predicted a title I read next |
 | Search recall@5 | **0.857**, and CI fails below 0.6 | A regression check: 7 queries over a 10-book sample |
 | Running cost | about **$0.50 a month** in model calls | Estimate from my 2026 reading pace; hosting is on a free tier |
-| Tests | **66**, plus lint and type checks, on every PR | Agent tests use scripted model replies, so CI costs nothing |
+| Pick feedback | my 👍/👎 on every pick, as a **liked rate** per model | Live once I've rated a few runs; the honest online measure the backtest can't give |
+| Tests | **71**, plus lint and type checks, on every PR | Agent tests use scripted model replies, so CI costs nothing |
 
 Full numbers, caveats and next steps are in [docs/EVALS.md](docs/EVALS.md).
 

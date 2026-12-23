@@ -72,6 +72,7 @@ async function start() {
   $("lock").hidden = true; $("app").hidden = false; $("add-btn").hidden = false;
   render();
   loadStatus().catch(() => {});
+  loadPicks().catch(() => {});
 }
 
 function render() {
@@ -246,8 +247,46 @@ $("recommend-now").onclick = async () => {
     const res = await api("/recommend", { method: "POST" });
     const body = await res.json();
     toast(res.ok ? `New picks: ${body.picks.map((p) => p.title).join(", ")}` : `Couldn't get picks: ${body.detail}`);
+    if (res.ok) loadPicks().catch(() => {});
   } catch (_) { /* locked */ }
 };
+// ---------- Claude's picks, with my 👍/👎 ----------
+function rateText(f) {
+  if (f.liked_rate == null) return "Rate them to track how good the picks are";
+  return `👍 ${f.up} · 👎 ${f.down} · ${Math.round(f.liked_rate * 100)}% liked so far`;
+}
+async function loadPicks() {
+  const res = await api("/picks");
+  if (!res.ok) return;
+  const data = await res.json();
+  $("picks").hidden = data.picks.length === 0;
+  $("picks-rate").textContent = rateText(data.feedback);
+  $("picks-list").replaceChildren(...data.picks.map((p) => {
+    const row = document.createElement("div"); row.className = "pick";
+    const info = document.createElement("div");
+    const t = document.createElement("div"); t.textContent = `${p.title} by ${p.author}`;
+    const why = document.createElement("div"); why.className = "why"; why.textContent = p.reason;
+    info.append(t, why);
+    const btn = (vote, emoji, label) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "vote"; b.textContent = emoji;
+      b.setAttribute("aria-label", `${label}: ${p.title}`);
+      b.setAttribute("aria-pressed", String(p.vote === vote));
+      b.onclick = async () => {
+        const next = p.vote === vote ? null : vote; // tap again to take it back
+        const r = await api("/picks/feedback", {
+          method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: p.title, vote: next }),
+        });
+        if (r.ok) loadPicks(); else toast("Couldn't save that vote");
+      };
+      return b;
+    };
+    row.append(info, btn("up", "👍", "Good pick"), btn("down", "👎", "Not for me"));
+    return row;
+  }));
+}
+
 $("menu-btn").onclick = (e) => {
   e.stopPropagation();
   const m = $("menu"); m.hidden = !m.hidden;

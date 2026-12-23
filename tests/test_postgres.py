@@ -137,3 +137,27 @@ def test_suggestion_details_roundtrip(log: PostgresReadingLog) -> None:
         "#b41e1e",
     )
     assert saved.details_checked and row.id not in {r.id for r in store.missing_details(100)}
+
+
+def test_pick_feedback_roundtrip(log: PostgresReadingLog) -> None:
+    from datetime import UTC, datetime
+
+    from bookfinder.storage.feedback import FeedbackSummary, PostgresFeedbackStore
+
+    with psycopg.connect(URL or "") as conn:
+        conn.execute("TRUNCATE pick_feedback")
+    store = PostgresFeedbackStore(URL or "")
+    run1 = datetime(2026, 12, 1, tzinfo=UTC)
+    run2 = datetime(2026, 12, 8, tzinfo=UTC)
+    store.set_vote(run1, "Dune", "Frank Herbert", "opus", "up")
+    store.set_vote(run1, "Dune", "Frank Herbert", "opus", "down")  # change of mind: upsert
+    store.set_vote(run2, "Circe", "Madeline Miller", "sonnet", "up")
+    store.set_vote(run2, "Piranesi", "Susanna Clarke", "sonnet", "up")
+    store.set_vote(run2, "Piranesi", "Susanna Clarke", "sonnet", None)  # taken back
+    assert store.votes(run1) == {"Dune": "down"}
+    assert store.votes(run2) == {"Circe": "up"}
+    assert store.summary() == FeedbackSummary(up=1, down=1)
+    assert store.by_model() == {
+        "opus": FeedbackSummary(up=0, down=1),
+        "sonnet": FeedbackSummary(up=1, down=0),
+    }

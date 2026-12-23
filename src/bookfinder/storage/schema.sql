@@ -69,3 +69,14 @@ CREATE TABLE IF NOT EXISTS pick_runs (
     run_at timestamptz PRIMARY KEY,
     result jsonb NOT NULL
 );
+
+-- My 👍/👎 on picks. Kept apart from `picks`, which each run replaces.
+CREATE TABLE IF NOT EXISTS pick_feedback (
+    run_at   TIMESTAMPTZ NOT NULL,
+    title    TEXT NOT NULL,
+    author   TEXT NOT NULL,
+    model    TEXT,
+    vote     SMALLINT NOT NULL CHECK (vote IN (-1, 1)),
+    voted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (run_at, title)
+);
