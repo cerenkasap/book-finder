@@ -95,6 +95,21 @@ Visitors and catalog blurbs can put text near the agent, so there are four layer
    does whatever an attacker wants, 1 of 14 attacks still gets through, down from 13.
 4. **Render as text.** The page never uses `innerHTML`, so injected HTML can't run.
 
+## Security
+
+- **Only Caddy faces the internet.** The firewall allows SSH, 80 and 443. The app, the
+  services and Postgres sit on Docker's private network, and `/internal/*` is blocked at Caddy.
+- **Browser headers.** A strict Content-Security-Policy (only this site's own scripts, nothing
+  inline, no framing), plus HSTS, `nosniff` and a referrer policy. Tested in
+  [`tests/test_security_headers.py`](tests/test_security_headers.py).
+- **Least privilege.** Secrets live only in the server's `.env`. The web app never gets the
+  Claude key, and the worker services use a database login limited to the job queue.
+- **The server keeps itself patched.** [`deploy/harden-server.sh`](deploy/harden-server.sh)
+  turns on nightly security updates, fail2ban for SSH, and key-only SSH logins.
+- **Dependencies are checked.** CI fails on a known vulnerability (`pip-audit`), and
+  Dependabot opens weekly update PRs. Accepted exceptions are listed, with reasons, in
+  [`.github/pip-audit-ignore.txt`](.github/pip-audit-ignore.txt).
+
 ## Code map
 
 ```

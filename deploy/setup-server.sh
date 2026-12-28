@@ -57,6 +57,9 @@ chmod +x deploy/backup.sh
   echo "15 3 * * * $APP_DIR/deploy/backup.sh >> $HOME/backups/backup.log 2>&1" ) | crontab -
 mkdir -p "$HOME/backups"
 
+echo "==> Hardening: security updates, fail2ban, SSH keys only"
+"$APP_DIR/deploy/harden-server.sh"
+
 echo
 echo "Done. Next:"
 echo "  1. Log out and back in (so the docker group applies)."

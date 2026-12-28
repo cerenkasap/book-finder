@@ -1,0 +1,6 @@
+# Known vulnerabilities we have checked and accepted, one ID per line, each with a reason.
+# Remove a line as soon as a fixed version exists.
+
+# Pillow ImageMath divide/modulo crash on a crafted TIFF. No fix released yet (2026-12-28).
+# Book Finder only opens cover JPEGs to average their colour and never calls ImageMath.
+GHSA-rr9w-vmjp-9cg9
