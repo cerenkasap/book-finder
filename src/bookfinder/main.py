@@ -30,6 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from bookfinder import tracing
 from bookfinder.jobs import start_local_workers, sync_forever
 from bookfinder.routes import internal, picks, reading_log, recommend, search, shelf, suggestions
+from bookfinder.security_headers import add_security_headers
 from bookfinder.services import build_services
 
 logger = logging.getLogger("bookfinder")
@@ -71,6 +72,9 @@ async def database_away(request: Request, exc: psycopg.OperationalError) -> JSON
         status_code=503,
         headers={"Retry-After": "30"},
     )
+
+
+app.middleware("http")(add_security_headers)
 
 
 @app.middleware("http")

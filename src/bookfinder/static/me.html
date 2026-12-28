@@ -12,7 +12,7 @@
 <!-- Shown when the server asks for the app password -->
 <section class="lock" id="lock" hidden>
   <form class="lock-card" id="lock-form">
-    <div style="font-size:2.6rem" aria-hidden="true">📚</div>
+    <div class="lock-icon" aria-hidden="true">📚</div>
     <h1>My Reading Log</h1>
     <p>Enter your app password to open it.</p>
     <input id="lock-key" type="password" autocomplete="current-password" placeholder="App password" aria-label="App password" required>
@@ -108,7 +108,7 @@
 <dialog id="sugg-dlg">
   <div class="dlg">
     <h2>Suggestions from visitors</h2>
-    <p class="meta" style="color:var(--muted);margin:.2rem 0 1rem">Approved ones appear on your public shelf.</p>
+    <p class="meta sugg-note">Approved ones appear on your public shelf.</p>
     <div id="sugg-list"></div>
     <div class="dlg-actions"><button class="btn-ghost" type="button" id="sugg-close">Close</button></div>
   </div>

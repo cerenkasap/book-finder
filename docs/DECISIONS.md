@@ -222,3 +222,20 @@ Write one short entry per decision: what, why, what breaks at scale.
 - **Don't trust the model, check its output.** The agent's checks assume Claude has already been
   tricked. Titles and authors are copied from the catalog, and only the reason is Claude's own
   text, so there is one field to check well instead of three.
+
+- **Security headers live in the app, HSTS in Caddy.** The Content-Security-Policy is set by a
+  FastAPI middleware, so tests check it and it holds locally too. The policy is strict because
+  the pages only load their own files: two inline `style` attributes moved into CSS to allow it.
+  HSTS only means something over HTTPS, so Caddy sets it.
+
+- **A failing vulnerability scan, with a written exception.** The first `pip-audit` run found
+  a Pillow bug (a crash in `ImageMath` on a crafted TIFF) with no fixed version yet. The app only
+  averages the colour of cover JPEGs and never calls `ImageMath`, so the ID is ignored in a
+  file that says why, and CI still fails on anything new. Dependabot proposes the fix when it
+  ships.
+
+- **Server patches install themselves, reboots don't.** Unattended security updates run
+  nightly, but automatic reboots stay off, so the site never goes down by itself at 3 a.m.
+  Key-only SSH is only switched on after checking a key is installed, so the script can't
+  lock anyone out.
+
