@@ -3,6 +3,8 @@
 	# Only for the services on this server, never from the internet.
 	@internal path /internal /internal/*
 	respond @internal 404
+	# Only our own services may add steps to a trace (src/bookfinder/tracing.py).
+	request_header -Traceparent
 	reverse_proxy api:8000
 }
 

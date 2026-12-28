@@ -16,6 +16,7 @@ from functools import partial
 import anthropic
 import httpx
 
+from bookfinder import tracing
 from bookfinder.agent.recommender import RunResult
 from bookfinder.config import settings
 from bookfinder.integrations.hardcover import HardcoverClient
@@ -38,17 +39,22 @@ class WebAppClient:
         return res.raise_for_status()
 
     def inputs(self) -> RecommendInputs:
-        res = self._checked(self.http.get("/internal/recommend/inputs"))
+        res = self._checked(self.http.get("/internal/recommend/inputs", headers=tracing.headers()))
         return RecommendInputs.model_validate_json(res.content)
 
     def deliver(self, job_id: int, result: RunResult) -> None:
         self._checked(
-            self.http.put(f"/internal/picks/{job_id}", json=result.model_dump(mode="json"))
+            self.http.put(
+                f"/internal/picks/{job_id}",
+                json=result.model_dump(mode="json"),
+                headers=tracing.headers(),
+            )
         )
 
 
 def main() -> None:
     stop = stop_on_sigterm()
+    tracing.setup("recommender")
     if not os.environ.get("ANTHROPIC_API_KEY"):
         logger.warning("ANTHROPIC_API_KEY is not set: the recommender is off")
         stop.wait()  # idle, so Docker doesn't restart it in a loop

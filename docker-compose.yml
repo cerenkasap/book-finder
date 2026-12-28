@@ -17,6 +17,7 @@ services:
       BOOKFINDER_NOTIFIER_SERVICE: "true"
       BOOKFINDER_SERVICE_KEY: ${BOOKFINDER_SERVICE_KEY:-local-dev-only}
       BOOKFINDER_JOBS_DB_PASSWORD: ${BOOKFINDER_JOBS_DB_PASSWORD:-local-dev-only}
+      BOOKFINDER_OTLP_ENDPOINT: &traces http://jaeger:4318/v1/traces
     depends_on:
       db:
         condition: service_healthy
@@ -37,6 +38,7 @@ services:
       BOOKFINDER_DATABASE_URL: postgresql://bookfinder_jobs:${BOOKFINDER_JOBS_DB_PASSWORD:-local-dev-only}@db:5432/bookfinder
       BOOKFINDER_SERVICE_KEY: ${BOOKFINDER_SERVICE_KEY:-local-dev-only}
       BOOKFINDER_WEB_URL: http://api:8000
+      BOOKFINDER_OTLP_ENDPOINT: *traces
       # No value: passed on from .env when set there, left out otherwise.
       BOOKFINDER_HARDCOVER_TOKEN:
       BOOKFINDER_RECOMMENDER_MODEL:
@@ -57,10 +59,23 @@ services:
       BOOKFINDER_DATABASE_URL: postgresql://bookfinder_jobs:${BOOKFINDER_JOBS_DB_PASSWORD:-local-dev-only}@db:5432/bookfinder
       BOOKFINDER_NTFY_TOPIC:
       BOOKFINDER_NTFY_SERVER:
+      BOOKFINDER_OTLP_ENDPOINT: *traces
     stop_grace_period: 30s
     depends_on:
       api:
         condition: service_healthy
+
+  # Shows the traces the three services send (tracing.py). Nothing waits for it: if it is
+  # down, traces are lost and everything else works. It has no login, so its page is only
+  # reachable from this machine. On the server, open it through an SSH tunnel (docs/SETUP.md).
+  jaeger:
+    image: jaegertracing/jaeger:2.20.0
+    command: ["--config", "/etc/jaeger/config.yaml"]
+    ports:
+      - "127.0.0.1:16686:16686"
+    volumes:
+      - ./deploy/jaeger.yaml:/etc/jaeger/config.yaml:ro
+    mem_limit: 256m
 
   # Postgres. Locally and on the Oracle VM (see docker-compose.prod.yml).
   # pgvector image now so step 2 (recommendations) needs no image change.

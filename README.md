@@ -21,6 +21,8 @@ reading shelf.** Built with Claude, FastAPI and Postgres, with an MCP server and
   questions such as "what did I read in 2025?".
 - **Survives failures.** The recommender is its own service, fed by a job queue in Postgres: three attempts at most, no
   double runs, and an answer that is already paid for is never bought twice.
+- **Can be followed step by step.** One trace shows a new book going through all three services,
+  with every Claude request, tool call and retry timed ([OpenTelemetry](docs/DECISIONS.md) and Jaeger).
 - **Runs in production.** It syncs from Hardcover, takes suggestions from visitors (rate
   limited, and approved by me), and sends push notifications.
 
@@ -39,6 +41,7 @@ flowchart LR
   AG -- catalog search --> HC
   DB -- next notification --> NS[Notification service]
   NS -- push --> N[ntfy on my phone]
+  API & AG & NS -. traces .-> J[Jaeger<br/>private]
 ```
 
 ### How the agent picks books
@@ -98,6 +101,7 @@ src/bookfinder/
   recommender_service.py  the recommender as its own service (its own container)
   notifier_service.py  phone notifications as their own service (its own container)
   recommend_job.py what one recommender job does, step by step
+  tracing.py       follows one request through all three services (OpenTelemetry)
   worker.py        takes jobs from the queue: retries, limits, crash recovery
   shelf.py         what visitors may see (the privacy boundary) and how the shelf is built
   routes/          the HTTP API, one small file per area

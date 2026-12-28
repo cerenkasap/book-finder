@@ -65,6 +65,8 @@ class Settings(BaseSettings):
     jobs_db_password: str | None = None
     # Where the recommender service finds the web app.
     web_url: str = "http://localhost:8000"
+    # Where traces go, e.g. http://jaeger:4318/v1/traces. Unset = no tracing.
+    otlp_endpoint: str | None = None
     # Run after you log a new book, at most once per this many days (batches a busy week).
     # Unset = only when you press the button. No new books = no run = no cost.
     recommend_min_days: int | None = 1

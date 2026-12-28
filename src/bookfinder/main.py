@@ -6,6 +6,7 @@ Where things live:
   worker.py    takes jobs from the queue, with retries
   recommend_job.py, recommender_service.py  the recommender, which runs as its own service
   notifier_service.py  phone notifications, also a service of its own
+  tracing.py   follows one request through all the services
   shelf.py     what visitors may see on the public shelf
   routes/      one small file per area of the HTTP API
   static/      the two pages: shelf (public) and me (private), as HTML, CSS and JS
@@ -24,6 +25,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 
+from bookfinder import tracing
 from bookfinder.jobs import start_local_workers, sync_forever
 from bookfinder.routes import internal, picks, reading_log, recommend, search, shelf, suggestions
 from bookfinder.services import build_services
@@ -33,6 +35,7 @@ logger = logging.getLogger("bookfinder")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    tracing.setup("web")
     services = app.state.services = build_services()
     tasks: list[asyncio.Task[None]] = []
     if services.hardcover and services.sync_status.auto_minutes:
@@ -45,7 +48,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         t.cancel()
 
 
-app = FastAPI(title="Book Finder", version="0.1.0", lifespan=lifespan)
+app = FastAPI(
+    title="Book Finder",
+    version="0.1.0",
+    lifespan=lifespan,
+    # FastAPI makes one span per request by itself, joining the caller's trace if it sent one.
+    telemetry={"exclude": tracing.not_worth_tracing, "operation_spans": False},
+)
 for module in (search, reading_log, shelf, suggestions, recommend, picks, internal):
     app.include_router(module.router)
 # The pages' CSS and JS. The HTML itself is served by the routes, which fill in a few tags.

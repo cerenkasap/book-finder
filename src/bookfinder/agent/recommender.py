@@ -20,6 +20,7 @@ from typing import Any, Literal, Protocol
 
 import anthropic
 from anthropic import beta_tool
+from opentelemetry import trace
 from pydantic import BaseModel, Field
 
 from bookfinder.config import settings
@@ -117,6 +118,8 @@ def build_tools(
 
     def log(tool: str, asked: str, found: str) -> None:
         steps.append(Step(tool=tool, asked=asked, found=found))
+        # The Anthropic SDK times each request and tool call by itself (no text, only counts).
+        trace.get_current_span().set_attributes({"tool.asked": asked, "tool.found": found})
 
     @beta_tool
     def reading_stats() -> str:
