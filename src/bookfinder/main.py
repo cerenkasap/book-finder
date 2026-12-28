@@ -22,7 +22,9 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import psycopg
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from bookfinder import tracing
@@ -59,6 +61,16 @@ for module in (search, reading_log, shelf, suggestions, recommend, picks, intern
     app.include_router(module.router)
 # The pages' CSS and JS. The HTML itself is served by the routes, which fill in a few tags.
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+
+
+@app.exception_handler(psycopg.OperationalError)
+async def database_away(request: Request, exc: psycopg.OperationalError) -> JSONResponse:
+    logger.error("database not answering path=%s: %s", request.url.path, exc)
+    return JSONResponse(
+        {"detail": "The library is taking a short break. Please try again in a minute."},
+        status_code=503,
+        headers={"Retry-After": "30"},
+    )
 
 
 @app.middleware("http")

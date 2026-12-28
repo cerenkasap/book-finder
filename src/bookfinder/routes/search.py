@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel
 
 from bookfinder.config import settings
-from bookfinder.routes.deps import ServicesDep
+from bookfinder.routes.deps import ServicesDep, get_services
 from bookfinder.search import Book
 from bookfinder.storage.job_queue import NOTIFY, RECOMMEND
 
@@ -27,8 +27,9 @@ class SearchResponse(BaseModel):
     results: list[SearchHit]
 
 
+# async: answered on the main loop, so it works even when every worker thread is busy or stuck.
 @router.get("/health")
-def health() -> dict[str, str]:
+async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
@@ -45,11 +46,12 @@ def jobs_health(services: ServicesDep, response: Response) -> dict[str, str]:
     return {"status": "ok"}
 
 
+# async for the same reason. It only reads a small index in memory, so it never blocks.
 @router.get("/search", response_model=SearchResponse)
-def search(
-    services: ServicesDep,
+async def search(
+    request: Request,
     q: str = Query(min_length=1, max_length=200),
     k: int = Query(default=settings.default_k, ge=1, le=20),
 ) -> SearchResponse:
-    hits = [SearchHit(book=b, score=s) for b, s in services.index.search(q, k)]
+    hits = [SearchHit(book=b, score=s) for b, s in get_services(request).index.search(q, k)]
     return SearchResponse(query=q, results=hits)
