@@ -13,11 +13,10 @@ import logging
 import os
 from functools import partial
 
-import anthropic
 import httpx
 
 from bookfinder import tracing
-from bookfinder.agent.recommender import RunResult
+from bookfinder.agent.recommender import RunResult, make_client
 from bookfinder.config import settings
 from bookfinder.integrations.hardcover import HardcoverClient
 from bookfinder.recommend_job import RecommendInputs, recommend_handler, tell_me_it_failed
@@ -71,7 +70,7 @@ def main() -> None:
         )
     )
     catalog = HardcoverClient(settings.hardcover_token) if settings.hardcover_token else None
-    handler = recommend_handler(queue, web, anthropic.Anthropic(), catalog)
+    handler = recommend_handler(queue, web, make_client(), catalog)
     work_forever(queue, RECOMMEND, handler, partial(tell_me_it_failed, queue), stop)
 
 

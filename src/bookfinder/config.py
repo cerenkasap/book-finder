@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # File name in prompts/, without .txt. The eval compares versions; this picks the live one.
     recommender_prompt: str = "recommender_v4"
     recommendations: int = 5  # picks per run
+    # Give up on one Claude request after this long, and try it once more. A normal one takes
+    # about 4 s. The SDK's own limits (10 minutes, two more tries) would hide an outage.
+    recommender_timeout_seconds: float = 90
     # $ per million tokens, only to show what a run cost. Unset = cost not shown.
     recommender_price_in: float | None = None
     recommender_price_out: float | None = None

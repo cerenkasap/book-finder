@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 import anthropic
 from pydantic import BaseModel
 
+from bookfinder.agent.recommender import make_client
 from bookfinder.config import settings
 from bookfinder.integrations.hardcover import HardcoverClient, SyncResult
 from bookfinder.search import SearchIndex, load_books
@@ -103,7 +104,7 @@ def make_claude() -> anthropic.Anthropic | None:
     """None when the recommender runs as its own service: then only that one holds the key."""
     if settings.recommender_service or not os.environ.get("ANTHROPIC_API_KEY"):
         return None
-    return anthropic.Anthropic()  # reads ANTHROPIC_API_KEY itself
+    return make_client()
 
 
 def build_services() -> Services:
