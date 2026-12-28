@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from bookfinder.agent.recommender import Catalog, RunResult, recommend
 from bookfinder.integrations.notify import Push, queue_push
 from bookfinder.library import LoggedBook
+from bookfinder.storage.db import through_outage
 from bookfinder.storage.job_queue import Job, JobQueue
 from bookfinder.worker import ClaimLost, PermanentError
 
@@ -80,8 +81,11 @@ def recommend_handler(
             result = RunResult.model_validate(job.result)
         else:
             result = make_picks(client, web.inputs(), catalog)
-            if not queue.save_result(job, result.model_dump(mode="json")):
+            answer = result.model_dump(mode="json")
+            # This answer is paid for, so don't lose it to a database restart.
+            if not through_outage(lambda: queue.save_result(job, answer)):
                 raise ClaimLost
+            job.result = answer  # from here on, trying again is free
         web.deliver(job.id, result)
 
     return handle

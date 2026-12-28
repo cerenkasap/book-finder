@@ -16,7 +16,8 @@ from datetime import timedelta
 from opentelemetry.trace import Span, SpanKind, StatusCode
 
 from bookfinder import tracing
-from bookfinder.storage.job_queue import LEASE, MAX_ATTEMPTS, REPLACED, Job, JobQueue
+from bookfinder.storage.db import through_outage
+from bookfinder.storage.job_queue import LEASE, REPLACED, Job, JobQueue, max_attempts
 
 logger = logging.getLogger("bookfinder.worker")
 
@@ -89,13 +90,14 @@ def _run(
     except Exception as exc:
         logger.exception("job error id=%d attempt=%d", job.id, job.attempts)
         tracing.failed(span, exc)
-        give_up = isinstance(exc, PermanentError) or job.attempts >= MAX_ATTEMPTS[job.kind]
+        give_up = isinstance(exc, PermanentError) or job.attempts >= max_attempts(job)
         retry_in = None if give_up else BACKOFF[min(job.attempts, len(BACKOFF)) - 1]
-        ended = queue.retry_or_fail(job, str(exc)[:300] or type(exc).__name__, retry_in)
+        error = str(exc)[:300] or type(exc).__name__
+        ended = through_outage(lambda: queue.retry_or_fail(job, error, retry_in))
         if ended is not None and ended.status == "failed" and ended.error != REPLACED:
             on_failed(ended)
     else:
-        if queue.complete(job):
+        if through_outage(lambda: queue.complete(job)):
             logger.info("job done id=%d", job.id)
     finally:
         finished.set()
