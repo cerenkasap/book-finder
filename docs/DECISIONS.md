@@ -164,7 +164,7 @@ Write one short entry per decision: what, why, what breaks at scale.
   outbox table in Postgres anyway, plus one more server to run. `FOR UPDATE SKIP LOCKED` stops
   two workers taking the same row. At scale: a broker once many services need the same
   events, or once polling and row updates strain the database.
-- **Jobs can run twice, so running twice is safe.** A worker holds a job for five minutes and
+- **Jobs can run twice, so running twice is safe.** A worker holds a job for one minute and
   keeps renewing; if it crashes, the job is taken again. Each claim has its own token, so a
   stuck worker that wakes up late is refused. Claude's answer is saved on the job before it is
   delivered, so a retry doesn't pay again, and delivering the same job twice changes nothing.
@@ -211,3 +211,14 @@ Write one short entry per decision: what, why, what breaks at scale.
 - **Use the spans the libraries already make.** FastAPI and the Anthropic SDK record requests,
   Claude calls, tokens and tool calls by themselves. I only added jobs, the sync, and what each
   tool asked and found.
+
+- **Break it before a real failure does.** Tests with fakes check the cases I thought of. Killing
+  containers at bad moments showed the ones I hadn't: a frozen database took down pages that
+  don't use it, and a late job could bring back old picks. The kit is in `chaos/`, and each
+  finding is also a small test that runs on every pull request.
+- **Fail fast for visitors, be patient for paid work.** When the database is away, a visitor
+  hears "try again" after 3 seconds, while a worker holding an answer from Claude keeps trying
+  for minutes. The cost of losing the work decides how long to wait.
+- **Don't trust the model, check its output.** The agent's checks assume Claude has already been
+  tricked. Titles and authors are copied from the catalog, and only the reason is Claude's own
+  text, so there is one field to check well instead of three.

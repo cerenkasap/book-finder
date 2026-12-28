@@ -1,0 +1,43 @@
+# Laid over the normal docker-compose.yml by chaos/run.py: the same four services, but Claude
+# and ntfy are fakes (chaos/fake_services.py). Needs no keys, costs nothing, sends nothing outside.
+services:
+  api: &ours
+    build: !reset null
+    image: ${CHAOS_IMAGE:-bookfinder:after}
+    env_file: !reset []
+    environment:
+      BOOKFINDER_RECOMMENDER_SERVICE: "true"
+      BOOKFINDER_OTLP_ENDPOINT: ""
+    ports: !override ["127.0.0.1:${CHAOS_PORT:-18000}:8000"]
+    # Two cores for web and database together, like the server.
+    cpus: 1
+
+  recommender:
+    build: !reset null
+    image: ${CHAOS_IMAGE:-bookfinder:after}
+    environment:
+      ANTHROPIC_API_KEY: fake
+      ANTHROPIC_BASE_URL: http://fakes:9000
+      BOOKFINDER_OTLP_ENDPOINT: ""
+      BOOKFINDER_HARDCOVER_TOKEN: ""
+
+  notifier:
+    build: !reset null
+    image: ${CHAOS_IMAGE:-bookfinder:after}
+    environment:
+      BOOKFINDER_NTFY_TOPIC: chaos
+      BOOKFINDER_NTFY_SERVER: http://fakes:9000
+      BOOKFINDER_OTLP_ENDPOINT: ""
+
+  fakes:
+    image: ${CHAOS_IMAGE:-bookfinder:after}
+    command: ["uvicorn", "fake_services:app", "--app-dir", "/chaos", "--host", "0.0.0.0", "--port", "9000"]
+    volumes:
+      - ./chaos:/chaos:ro
+    ports: ["127.0.0.1:${CHAOS_FAKES_PORT:-18001}:9000"]
+
+  jaeger: !reset null
+
+  db:
+    ports: !override ["127.0.0.1:${CHAOS_DB_PORT:-18002}:5432"]
+    cpus: 1

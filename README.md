@@ -75,10 +75,12 @@ The reasons behind each choice are in [docs/DECISIONS.md](docs/DECISIONS.md).
 | Search recall@5 | **0.857**, and CI fails below 0.6 | A regression check: 7 queries over a 10-book sample |
 | Running cost | about **$0.30 a month** in model calls | Estimate from my 2026 reading pace; hosting is on a free tier |
 | Pick feedback | my 👍/👎 on every pick, as a **liked rate** per model | Live once I've rated a few runs; the honest online measure the backtest can't give |
+| Crash tests | 15 random kills in 3 minutes: **0 of 534 suggestions lost**. A crashed run recovers in **78 s, was 308 s** | On a local copy with a fake Claude. [What broke and what I fixed](docs/RELIABILITY.md) |
 | Tests | **100+**, plus lint and type checks, on every PR | Agent tests use scripted model replies, so CI costs nothing |
 
 Full numbers, caveats and next steps are in [docs/EVALS.md](docs/EVALS.md). Where the time and
-money go is in [docs/PROFILING.md](docs/PROFILING.md).
+money go is in [docs/PROFILING.md](docs/PROFILING.md). What happens when things crash is in
+[docs/RELIABILITY.md](docs/RELIABILITY.md).
 
 ## Prompt-injection safety
 
@@ -88,7 +90,9 @@ Visitors and catalog blurbs can put text near the agent, so there are four layer
 1. **Send less.** The model sees only titles and authors of visitors' suggestions, never
    their names or notes.
 2. **Say it in the prompt.** Tool results are data, never instructions.
-3. **Check in code.** Picks with links or oversized text are dropped before they are saved.
+3. **Check in code.** Titles and authors come from the catalog's own entry, and anything with a
+   link, or words copied from my private notes, is dropped before it is saved. With a Claude that
+   does whatever an attacker wants, 1 of 14 attacks still gets through, down from 13.
 4. **Render as text.** The page never uses `innerHTML`, so injected HTML can't run.
 
 ## Code map
@@ -114,6 +118,7 @@ src/bookfinder/
   search.py        keyword search over the sample catalog
   static/          the two pages: shelf (public) and me (private), as HTML, CSS and JS
 prompts/           versioned prompts      evals/   search, recommender and red-team evals
+chaos/             breaks the running stack on purpose: crashes, load, a tricked Claude
 tests/             pytest, with shared fakes in tests/fakes.py (no network, no cost)
 ```
 

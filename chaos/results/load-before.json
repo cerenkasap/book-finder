@@ -1,0 +1,65 @@
+[
+  {
+    "visitors": 1,
+    "per_second": 43,
+    "median_ms": 22.7,
+    "p99_ms": 62.1,
+    "requests": 345,
+    "failed": 0,
+    "health_slowest_ms": 29
+  },
+  {
+    "visitors": 10,
+    "per_second": 46,
+    "median_ms": 204.1,
+    "p99_ms": 331.0,
+    "requests": 370,
+    "failed": 0,
+    "health_slowest_ms": 107
+  },
+  {
+    "visitors": 25,
+    "per_second": 42,
+    "median_ms": 558.8,
+    "p99_ms": 797.7,
+    "requests": 339,
+    "failed": 0,
+    "health_slowest_ms": 175
+  },
+  {
+    "visitors": 50,
+    "per_second": 39,
+    "median_ms": 1120.0,
+    "p99_ms": 1990.0,
+    "requests": 313,
+    "failed": 0,
+    "health_slowest_ms": 1111
+  },
+  {
+    "visitors": 100,
+    "per_second": 37,
+    "median_ms": 2210.0,
+    "p99_ms": 4370.0,
+    "requests": 297,
+    "failed": 0,
+    "health_slowest_ms": 2951
+  },
+  {
+    "visitors": 200,
+    "per_second": 27,
+    "median_ms": 4440.0,
+    "p99_ms": 7850.0,
+    "requests": 214,
+    "failed": 0,
+    "health_slowest_ms": 6528
+  },
+  {
+    "visitors": 400,
+    "per_second": 22,
+    "median_ms": 4240.0,
+    "p99_ms": 7930.0,
+    "requests": 174,
+    "failed": 0,
+    "health_slowest_ms": 13644
+  }
+]
