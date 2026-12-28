@@ -14,10 +14,10 @@ from collections import deque
 from datetime import UTC, datetime
 from typing import Literal, Protocol
 
-import psycopg
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
+from bookfinder.storage.db import connect
 from bookfinder.storage.job_queue import AlsoDo
 
 Status = Literal["pending", "approved", "dismissed"]
@@ -107,7 +107,7 @@ class PostgresSuggestionStore:
         self.url = url  # schema is created by PostgresReadingLog.init_schema
 
     def add(self, s: SuggestionIn, also: AlsoDo | None = None) -> Suggestion:
-        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+        with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             row = cur.execute(
                 """
                 INSERT INTO suggestions (title, author, suggested_by, message)
@@ -121,7 +121,7 @@ class PostgresSuggestionStore:
         return Suggestion(**row)
 
     def by_status(self, status: Status, limit: int = 100) -> list[Suggestion]:
-        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+        with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             rows = cur.execute(
                 "SELECT * FROM suggestions WHERE status = %s ORDER BY id DESC LIMIT %s",
                 (status, limit),
@@ -129,12 +129,12 @@ class PostgresSuggestionStore:
         return [Suggestion(**r) for r in rows]
 
     def set_status(self, id: int, status: Status) -> bool:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             cur = conn.execute("UPDATE suggestions SET status = %s WHERE id = %s", (status, id))
             return cur.rowcount == 1
 
     def missing_details(self, limit: int = 20) -> list[Suggestion]:
-        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+        with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             rows = cur.execute(
                 """
                 SELECT * FROM suggestions
@@ -146,7 +146,7 @@ class PostgresSuggestionStore:
         return [Suggestion(**r) for r in rows]
 
     def set_details(self, id: int, details: BookDetails) -> None:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             conn.execute(
                 """
                 UPDATE suggestions SET description = %(description)s, genres = %(genres)s,

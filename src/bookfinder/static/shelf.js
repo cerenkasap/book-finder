@@ -184,13 +184,14 @@ function showTrace(run, feedback) {
     li.append(el("span", "what", (STEP_LABELS[s.tool] || s.tool) + asked), el("span", "found", ` → ${s.found}`));
     return li;
   }));
-  const dropped = run.dropped_already_read || [], friends = run.dropped_friend_picks || [];
-  const unsafe = run.dropped_unsafe || [];
-  $("trace-dropped").hidden = dropped.length + friends.length + unsafe.length === 0;
+  const dropped = run.dropped_already_read || [];
+  const friends = run.dropped_friend_picks, unsafe = run.dropped_unsafe, unknown = run.dropped_not_in_catalog;
+  $("trace-dropped").hidden = !(dropped.length || friends || unsafe || unknown);
   $("trace-dropped").textContent = [
     dropped.length && `Removed by the code check because I'd already read them: ${dropped.join(", ")}.`,
-    friends.length && `Removed because a friend already recommended them: ${friends.join(", ")}.`,
-    unsafe.length && `Removed by the safety check (links or oversized text): ${unsafe.length}.`,
+    friends && `Removed because a friend already recommended them: ${friends}.`,
+    unsafe && `Removed by the safety check (links, private notes or oversized text): ${unsafe}.`,
+    unknown && `Removed because no catalog search returned them: ${unknown}.`,
   ].filter(Boolean).join(" ");
 }
 
@@ -266,9 +267,12 @@ $("suggest").addEventListener("submit", async (e) => {
     });
     if (res.ok) { $("suggest").reset(); $("s-msg").textContent = "Thank you! It'll appear on the shelf once I've seen it. 📖"; }
     else if (res.status === 429) { $("s-msg").textContent = "You've sent a lot already. Please try again later."; }
+    else if (res.status >= 500) { $("s-msg").textContent = "The library is taking a short break. Please try again in a minute."; }
     else { $("s-msg").textContent = "Something went wrong. Please check the title."; }
   } catch (_) { $("s-msg").textContent = "Couldn't send. Check your connection."; }
   finally { $("s-send").disabled = false; }
 });
 
-fetch("/api/shelf").then((r) => r.json()).then((d) => { data = d; typeTitle(d.title); render(); });
+fetch("/api/shelf").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then((d) => { data = d; typeTitle(d.title); render(); })
+  .catch(() => { $("typed").textContent = "Back in a minute. Please reload the page."; });

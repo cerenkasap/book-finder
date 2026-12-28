@@ -1,0 +1,99 @@
+{
+  "claude_hangs": {
+    "error": "Request to fakes:9000 timed out after 90s",
+    "gave_up_after_seconds": 184,
+    "requests_sent": 2,
+    "status": "waiting"
+  },
+  "database_down_at_answer": {
+    "attempts": 1,
+    "paid_usd": 0.066,
+    "picks_on_shelf": 5,
+    "pushes": [
+      "New picks for you \ud83d\udcda"
+    ],
+    "seconds_to_recover": 36,
+    "status": "done",
+    "wasted_usd": 0
+  },
+  "database_frozen": {
+    "health_ok": "57/57",
+    "median_wait_seconds": 3.0,
+    "search_ok": "57/57",
+    "seconds_to_recover": 0.0,
+    "slowest_wait_seconds": 60.6,
+    "visitors_answered_within_10_s": "58/60"
+  },
+  "killed_before_delivery": {
+    "attempts": 2,
+    "paid_usd": 0.066,
+    "picks_on_shelf": 5,
+    "pushes": [
+      "New picks for you \ud83d\udcda"
+    ],
+    "seconds_to_recover": 57,
+    "status": "done",
+    "wasted_usd": 0
+  },
+  "killed_mid_run": {
+    "attempts": 2,
+    "paid_usd": 0.132,
+    "picks_on_shelf": 5,
+    "pushes": [
+      "New picks for you \ud83d\udcda"
+    ],
+    "seconds_to_recover": 78,
+    "status": "done",
+    "wasted_usd": 0.066
+  },
+  "notifier_killed_mid_send": {
+    "seconds_to_recover": 61,
+    "sent": 2,
+    "shown_on_phone": 1
+  },
+  "old_picks_come_back": {
+    "attempts": 2,
+    "new_picks_kept": true,
+    "paid_usd": 0.132,
+    "picks_on_shelf": 5,
+    "pushes": [
+      "New picks for you \ud83d\udcda",
+      "New picks for you \ud83d\udcda"
+    ],
+    "seconds_to_recover": 138,
+    "shelf_after_new_run": "Run 2 pick 1",
+    "shelf_at_the_end": "Run 2 pick 1",
+    "status": "done",
+    "wasted_usd": 0
+  },
+  "random_kills": {
+    "accepted": 534,
+    "accepted_but_not_stored": 0,
+    "drained": true,
+    "kills": {
+      "api": 1,
+      "db": 4,
+      "notifier": 5,
+      "recommender": 5
+    },
+    "paid_usd": 0.288,
+    "recommend_jobs": {
+      "done": 3
+    },
+    "seconds_to_drain": 24,
+    "sent_more_than_once": 0,
+    "stored_but_owner_never_told": 0,
+    "told_to_try_again": 17
+  },
+  "web_app_down_long": {
+    "attempts": 4,
+    "paid_usd": 0.066,
+    "picks_on_shelf": 5,
+    "pushes": [
+      "New picks for you \ud83d\udcda"
+    ],
+    "seconds_to_recover": 492,
+    "status": "done",
+    "wasted_usd": 0
+  }
+}

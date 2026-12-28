@@ -10,8 +10,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal, Protocol
 
-import psycopg
 from pydantic import BaseModel, computed_field
+
+from bookfinder.storage.db import connect
 
 Vote = Literal["up", "down"]
 _SCORE: dict[Vote, int] = {"up": 1, "down": -1}
@@ -81,7 +82,7 @@ class PostgresFeedbackStore:
     def set_vote(
         self, run_at: datetime, title: str, author: str, model: str | None, vote: Vote | None
     ) -> None:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             if vote is None:
                 conn.execute(
                     "DELETE FROM pick_feedback WHERE run_at = %s AND title = %s", (run_at, title)
@@ -98,14 +99,14 @@ class PostgresFeedbackStore:
             )
 
     def votes(self, run_at: datetime) -> dict[str, Vote]:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             rows = conn.execute(
                 "SELECT title, vote FROM pick_feedback WHERE run_at = %s", (run_at,)
             ).fetchall()
         return {title: _VOTE[vote] for title, vote in rows}
 
     def summary(self) -> FeedbackSummary:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             row = conn.execute(
                 "SELECT count(*) FILTER (WHERE vote = 1), count(*) FILTER (WHERE vote = -1) "
                 "FROM pick_feedback"
@@ -113,7 +114,7 @@ class PostgresFeedbackStore:
         return FeedbackSummary(up=row[0], down=row[1]) if row else FeedbackSummary()
 
     def by_model(self) -> dict[str, FeedbackSummary]:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             rows = conn.execute(
                 "SELECT coalesce(model, 'unknown'), count(*) FILTER (WHERE vote = 1), "
                 "count(*) FILTER (WHERE vote = -1) FROM pick_feedback GROUP BY 1"

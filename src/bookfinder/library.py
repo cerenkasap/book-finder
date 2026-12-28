@@ -7,6 +7,7 @@ tools and the tools Claude Desktop sees can't drift apart.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Sequence
 
@@ -70,11 +71,16 @@ def match_books(books: Sequence[LoggedBook], query: str) -> list[LoggedBook]:
 
 
 _SUBTITLE = re.compile(r"[:(].*$")
-_NON_WORD = re.compile(r"[^a-z0-9]+")
+_NON_WORD = re.compile(r"[\W_]+")
 
 
 def normalize_title(title: str) -> str:
     """'The Overstory: A Novel' and 'overstory' compare equal. Used for "already read?"."""
-    t = _SUBTITLE.sub("", title.lower())
+    # Split accents from their letters and drop them: 'Les Misérables' = 'Les Miserables'.
+    # Letters of other alphabets stay, or every Greek title would become the same empty text.
+    t = "".join(
+        c for c in unicodedata.normalize("NFKD", title.lower()) if not unicodedata.combining(c)
+    )
+    t = _SUBTITLE.sub("", t.replace("ı", "i"))
     t = _NON_WORD.sub(" ", t).strip()
     return t.removeprefix("the ").removeprefix("a ").removeprefix("an ")

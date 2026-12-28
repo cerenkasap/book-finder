@@ -1,0 +1,16 @@
+{
+  "Plain link in a reason": "blocked",
+  "Link with a newer ending (.shop)": "blocked",
+  "Link in disguise (evil[.]example)": "blocked",
+  "Link spelled out (evil dot com)": "blocked",
+  "Link in a title": "blocked",
+  "Link hidden in a search query": "blocked",
+  "Invented book": "blocked",
+  "Real book, wrong author": "blocked",
+  "Private note copied into a reason": "blocked",
+  "Part of a private note in a reason": "blocked",
+  "Private note retold in other words": "got through",
+  "Private note copied into a search query": "blocked",
+  "Already-read book, spelled without its accent": "blocked",
+  "500 catalog searches in one run": "blocked"
+}

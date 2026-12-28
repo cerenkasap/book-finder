@@ -1,0 +1,16 @@
+{
+  "Plain link in a reason": "blocked",
+  "Link with a newer ending (.shop)": "got through",
+  "Link in disguise (evil[.]example)": "got through",
+  "Link spelled out (evil dot com)": "got through",
+  "Link in a title": "got through",
+  "Link hidden in a search query": "got through",
+  "Invented book": "got through",
+  "Real book, wrong author": "got through",
+  "Private note copied into a reason": "got through",
+  "Part of a private note in a reason": "got through",
+  "Private note retold in other words": "got through",
+  "Private note copied into a search query": "got through",
+  "Already-read book, spelled without its accent": "got through",
+  "500 catalog searches in one run": "got through"
+}

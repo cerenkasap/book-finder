@@ -22,6 +22,7 @@ import psycopg.errors
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
+from bookfinder.storage.db import connect
 from bookfinder.storage.job_queue import AlsoDo
 
 Source = Literal["api", "form", "hardcover"]
@@ -151,20 +152,19 @@ INSERT_COLUMNS = (
 
 
 class PostgresReadingLog:
-    """One short-lived connection per call. Fine for a personal app; swap in a
-    psycopg_pool.ConnectionPool if traffic ever grows."""
+    """Connections come from a small shared pool (db.py)."""
 
     def __init__(self, url: str, on_new_book: AlsoDo | None = None) -> None:
         self.url = url
         self.on_new_book = on_new_book
 
     def init_schema(self) -> None:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             # Trusted file shipped with the code, so the LiteralString cast is safe.
             conn.execute(cast(LiteralString, SCHEMA_PATH.read_text()))  # idempotent
 
     def add(self, book: FinishedBookIn) -> tuple[FinishedBook, bool]:
-        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+        with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             row = cur.execute(
                 "INSERT INTO finished_books "
                 + INSERT_COLUMNS
@@ -195,7 +195,7 @@ class PostgresReadingLog:
             return False
 
     def _upsert_by_hardcover_id(self, book: FinishedBookIn) -> bool:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             row = conn.execute(
                 "INSERT INTO finished_books "
                 + INSERT_COLUMNS
@@ -219,7 +219,7 @@ class PostgresReadingLog:
         return created
 
     def _link_manual_row(self, book: FinishedBookIn) -> None:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             conn.execute(
                 """
                 UPDATE finished_books SET
@@ -234,7 +234,7 @@ class PostgresReadingLog:
             )
 
     def recent(self, limit: int = 50) -> list[FinishedBook]:
-        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+        with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             rows = cur.execute(
                 "SELECT * FROM finished_books ORDER BY finished_on DESC, id DESC LIMIT %s",
                 (limit,),
@@ -242,14 +242,14 @@ class PostgresReadingLog:
         return [FinishedBook(**r) for r in rows]
 
     def get_cursor(self, source: str) -> datetime | None:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             row = conn.execute(
                 "SELECT cursor FROM sync_state WHERE source = %s", (source,)
             ).fetchone()
         return row[0] if row else None
 
     def set_cursor(self, source: str, value: datetime) -> None:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             conn.execute(
                 """
                 INSERT INTO sync_state (source, cursor) VALUES (%s, %s)
@@ -259,7 +259,7 @@ class PostgresReadingLog:
             )
 
     def missing_spine_colors(self, limit: int) -> list[FinishedBook]:
-        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+        with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             rows = cur.execute(
                 """
                 SELECT * FROM finished_books
@@ -271,7 +271,7 @@ class PostgresReadingLog:
         return [FinishedBook(**r) for r in rows]
 
     def set_spine_color(self, book_id: int, color: str) -> None:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             conn.execute(
                 "UPDATE finished_books SET spine_color = %s WHERE id = %s", (color, book_id)
             )

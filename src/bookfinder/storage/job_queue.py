@@ -33,16 +33,22 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from bookfinder import tracing
+from bookfinder.storage.db import connect
 
 JobStatus = Literal["waiting", "running", "done", "failed"]
 
 RECOMMEND = "recommend"  # the job kind, and its dedupe key: one waiting run is enough
 NOTIFY = "notify"
 
-LEASE = timedelta(minutes=5)
+# How long a crashed worker's job sits idle. Workers renew every 12 s (worker.py), so a
+# healthy one has to miss four renewals in a row to lose its job.
+LEASE = timedelta(minutes=1)
 # A recommender run costs money, so it gives up early. A ping is free and worth more patience:
 # with the waits in worker.py, about three hours.
 MAX_ATTEMPTS = {RECOMMEND: 3, NOTIFY: 6}
+# Once the result is saved, only the free part (delivery) is left. With at most ten minutes
+# between tries (worker.py), this is about six hours.
+MAX_ATTEMPTS_WITH_RESULT = 40
 REPLACED = "a newer job took over"
 
 
@@ -66,6 +72,10 @@ class Job(BaseModel):
     trace: str | None = None  # which request or sync asked for it (tracing.py)
     created_at: datetime
     finished_at: datetime | None = None
+
+
+def max_attempts(job: Job) -> int:
+    return MAX_ATTEMPTS[job.kind] if job.result is None else MAX_ATTEMPTS_WITH_RESULT
 
 
 class JobQueue(Protocol):
@@ -172,7 +182,7 @@ class InMemoryJobQueue:
                         j.status == "running"
                         and j.lease_until is not None
                         and j.lease_until < now
-                        and j.attempts < MAX_ATTEMPTS[kind]
+                        and j.attempts < max_attempts(j)
                     )
                 )
             ]
@@ -188,7 +198,7 @@ class InMemoryJobQueue:
             return [
                 self._set(j, status="failed", error="the worker stopped", finished_at=now)
                 for j in list(self._jobs.values())
-                if j.kind == kind and j.status == "running" and j.attempts >= MAX_ATTEMPTS[kind]
+                if j.kind == kind and j.status == "running" and j.attempts >= max_attempts(j)
                 and j.lease_until is not None and j.lease_until < now
             ]  # fmt: skip
 
@@ -276,7 +286,7 @@ class PostgresJobQueue:
         min_gap: timedelta = timedelta(0),
         conn: psycopg.Connection[Any] | None = None,
     ) -> Job:
-        with nullcontext(conn) if conn else psycopg.connect(self.url) as c:
+        with nullcontext(conn) if conn else connect(self.url) as c:
             row = (
                 c.cursor(row_factory=dict_row)
                 .execute(
@@ -300,7 +310,7 @@ class PostgresJobQueue:
         return Job(**row)
 
     def claim(self, kind: str) -> Job | None:
-        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+        with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             row = cur.execute(
                 """
                 UPDATE jobs SET status = 'running', attempts = attempts + 1,
@@ -309,31 +319,38 @@ class PostgresJobQueue:
                     SELECT id FROM jobs
                     WHERE kind = %(kind)s AND (
                         (status = 'waiting' AND run_at <= now())
-                        OR (status = 'running' AND lease_until < now() AND attempts < %(max)s))
+                        OR (status = 'running' AND lease_until < now() AND attempts <
+                            CASE WHEN result IS NULL THEN %(max)s ELSE %(max_result)s END))
                     ORDER BY run_at, id
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED)
                 RETURNING *
                 """,
-                {"kind": kind, "lease": LEASE, "max": MAX_ATTEMPTS[kind]},
+                {
+                    "kind": kind,
+                    "lease": LEASE,
+                    "max": MAX_ATTEMPTS[kind],
+                    "max_result": MAX_ATTEMPTS_WITH_RESULT,
+                },
             ).fetchone()
         return Job(**row) if row else None
 
     def fail_abandoned(self, kind: str) -> list[Job]:
-        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+        with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             rows = cur.execute(
                 """
                 UPDATE jobs SET status = 'failed', error = 'the worker stopped',
                     finished_at = now()
-                WHERE kind = %s AND status = 'running' AND lease_until < now() AND attempts >= %s
+                WHERE kind = %s AND status = 'running' AND lease_until < now()
+                    AND attempts >= CASE WHEN result IS NULL THEN %s ELSE %s END
                 RETURNING *
                 """,
-                (kind, MAX_ATTEMPTS[kind]),
+                (kind, MAX_ATTEMPTS[kind], MAX_ATTEMPTS_WITH_RESULT),
             ).fetchall()
         return [Job(**r) for r in rows]
 
     def renew(self, job: Job) -> bool:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             cur = conn.execute(
                 "UPDATE jobs SET lease_until = now() + %(lease)s " + _HELD,
                 {"lease": LEASE, "id": job.id, "claim": job.claim},
@@ -341,7 +358,7 @@ class PostgresJobQueue:
             return cur.rowcount == 1
 
     def save_result(self, job: Job, result: dict[str, Any]) -> bool:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             cur = conn.execute(
                 "UPDATE jobs SET result = %(result)s " + _HELD,
                 {"result": Jsonb(result), "id": job.id, "claim": job.claim},
@@ -349,7 +366,7 @@ class PostgresJobQueue:
             return cur.rowcount == 1
 
     def complete(self, job: Job) -> bool:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             cur = conn.execute(
                 "UPDATE jobs SET status = 'done', error = NULL, finished_at = now() " + _HELD,
                 {"id": job.id, "claim": job.claim},
@@ -360,7 +377,7 @@ class PostgresJobQueue:
         if retry_in is None:
             return self._fail(job, error)
         try:
-            with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+            with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
                 row = cur.execute(
                     "UPDATE jobs SET status = 'waiting', error = %(error)s, "
                     "run_at = now() + %(retry_in)s " + _HELD + " RETURNING *",
@@ -371,7 +388,7 @@ class PostgresJobQueue:
         return Job(**row) if row else None
 
     def _fail(self, job: Job, error: str) -> Job | None:
-        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+        with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             row = cur.execute(
                 "UPDATE jobs SET status = 'failed', error = %(error)s, finished_at = now() "
                 + _HELD
@@ -381,12 +398,12 @@ class PostgresJobQueue:
         return Job(**row) if row else None
 
     def get(self, job_id: int) -> Job | None:
-        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+        with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             row = cur.execute("SELECT * FROM jobs WHERE id = %s", (job_id,)).fetchone()
         return Job(**row) if row else None
 
     def active(self, kind: str) -> Job | None:
-        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+        with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             row = cur.execute(
                 "SELECT * FROM jobs WHERE kind = %s AND status = 'running' ORDER BY id LIMIT 1",
                 (kind,),
@@ -394,14 +411,14 @@ class PostgresJobQueue:
         return Job(**row) if row else None
 
     def latest(self, kind: str) -> Job | None:
-        with psycopg.connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
+        with connect(self.url) as conn, conn.cursor(row_factory=dict_row) as cur:
             row = cur.execute(
                 "SELECT * FROM jobs WHERE kind = %s ORDER BY id DESC LIMIT 1", (kind,)
             ).fetchone()
         return Job(**row) if row else None
 
     def overdue(self, kind: str, by: timedelta) -> bool:
-        with psycopg.connect(self.url) as conn:
+        with connect(self.url) as conn:
             row = conn.execute(
                 """
                 SELECT EXISTS (SELECT 1 FROM jobs

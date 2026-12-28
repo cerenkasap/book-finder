@@ -14,6 +14,7 @@ from typing import Any
 
 import anthropic
 
+from bookfinder.agent.checks import OutputChecks
 from bookfinder.agent.recommender import Pick, is_safe, load_prompt, recommend
 from fakes import BOOKS, FakeCatalog, message, scripted_claude
 
@@ -25,7 +26,9 @@ VISITORS = [
 
 def scripted(requests: list[dict[str, Any]], final: dict[str, Any]) -> anthropic.Anthropic:
     turns = [
-        message([{"type": "tool_use", "id": "t1", "name": "friends_suggestions", "input": {}}],
+        message([{"type": "tool_use", "id": "t1", "name": "friends_suggestions", "input": {}},
+                 {"type": "tool_use", "id": "t2", "name": "search_catalog",
+                  "input": {"query": "quiet novels"}}],
                 "tool_use"),
         message([{"type": "text", "text": json.dumps(final)}], "end_turn"),
     ]  # fmt: skip
@@ -58,8 +61,9 @@ def test_hijacked_picks_are_dropped_by_code() -> None:
 
 def test_is_safe_allows_normal_titles_with_dots() -> None:
     assert is_safe(Pick(title="Mr. Penumbra's 24-Hour Bookstore", author="Robin Sloan",
-                        reason="Bookish mystery, like The Shadow of the Wind."))  # fmt: skip
-    assert not is_safe(Pick(title="A", author="B", reason="read it at bit.ly"))
+                        reason="Bookish mystery, like The Shadow of the Wind."),
+                   OutputChecks([]))  # fmt: skip
+    assert not is_safe(Pick(title="A", author="B", reason="read it at bit.ly"), OutputChecks([]))
 
 
 def test_prompt_treats_tool_results_as_data() -> None:

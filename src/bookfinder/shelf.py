@@ -56,8 +56,10 @@ class PickRun(BaseModel):
     steps: list[Step]
     requests: list[Request] = []  # tokens and time of each request, for profiling
     dropped_already_read: list[str]
-    dropped_friend_picks: list[str] = []
-    dropped_unsafe: list[str] = []
+    # Counts only: these titles are free text from Claude, or from a friend I haven't approved.
+    dropped_friend_picks: int = 0
+    dropped_unsafe: int = 0
+    dropped_not_in_catalog: int = 0
 
 
 class ShelfResponse(BaseModel):
@@ -92,8 +94,9 @@ def pick_run(saved: SavedPicks) -> PickRun | None:
         cache_read_tokens=run.cache_read_tokens, cache_write_tokens=run.cache_write_tokens,
         steps=run.steps, requests=run.requests,
         dropped_already_read=run.dropped_already_read,
-        dropped_friend_picks=run.dropped_friend_picks,
-        dropped_unsafe=run.dropped_unsafe,
+        dropped_friend_picks=len(run.dropped_friend_picks),
+        dropped_unsafe=len(run.dropped_unsafe),
+        dropped_not_in_catalog=len(run.dropped_not_in_catalog),
     )  # fmt: skip
 
 

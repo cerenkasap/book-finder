@@ -5,17 +5,17 @@ few rounds of "look at history -> form a taste hypothesis -> search the catalog 
 it isn't already read". Tools let Claude pull only what it needs.
 
 The tools are the same questions the MCP server answers (bookfinder.library), plus a
-Hardcover catalog search. A final code check drops anything already read, so that rule
-holds even if the model slips.
+Hardcover catalog search. Final code checks (checks.py) drop anything already read, invented
+or unsafe to publish, so those rules hold even if the model slips.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import re
 import time
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
 import anthropic
@@ -23,6 +23,7 @@ from anthropic import beta_tool
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 
+from bookfinder.agent.checks import OutputChecks
 from bookfinder.config import settings
 from bookfinder.integrations.hardcover import CatalogBook
 from bookfinder.library import (
@@ -43,6 +44,15 @@ def load_prompt(name: str | None = None) -> str:
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
+
+# A normal run makes about 10 catalog searches and takes 15 s. These stop a runaway one.
+MAX_SEARCHES = 40
+MAX_SECONDS = 300
+
+
+def make_client() -> anthropic.Anthropic:
+    """Reads ANTHROPIC_API_KEY itself."""
+    return anthropic.Anthropic(timeout=settings.recommender_timeout_seconds, max_retries=1)
 
 
 class Pick(BaseModel):
@@ -80,7 +90,9 @@ class RunResult(BaseModel):
     picks: list[Pick]
     dropped_already_read: list[str]  # model picks removed by the code check
     dropped_friend_picks: list[str] = []  # already on the friends' shelf, so removed too
-    dropped_unsafe: list[str] = []  # failed the safety check (links, oversized text)
+    dropped_unsafe: list[str] = []  # failed the safety check (links, private notes, long text)
+    dropped_not_in_catalog: list[str] = []  # no search returned it, so it may not exist
+    answered_at: datetime | None = None  # None for runs saved before this was recorded
     tool_calls: int
     input_tokens: int  # total read, including the two cached parts below
     output_tokens: int
@@ -108,15 +120,21 @@ def _titles(titles: Sequence[str], k: int = 3) -> str:
 
 
 def build_tools(
-    books: Sequence[LoggedBook], visitor_picks: Sequence[dict[str, Any]], catalog: Catalog | None
+    books: Sequence[LoggedBook],
+    visitor_picks: Sequence[dict[str, Any]],
+    catalog: Catalog | None,
+    checks: OutputChecks | None = None,
 ) -> tuple[list[Any], list[Step]]:
     """Tools over a fixed snapshot of the log (the eval passes an older snapshot).
 
     Every call is recorded as a Step, so the shelf can show how the picks were made.
     """
     steps: list[Step] = []
+    checks = checks or OutputChecks(books)
+    searches = 0
 
     def log(tool: str, asked: str, found: str) -> None:
+        asked, found = checks.shown(asked), checks.shown(found)  # visitors can read the steps
         steps.append(Step(tool=tool, asked=asked, found=found))
         # The Anthropic SDK times each request and tool call by itself (no text, only counts).
         trace.get_current_span().set_attributes({"tool.asked": asked, "tool.found": found})
@@ -182,11 +200,19 @@ def build_tools(
             Args:
                 query: A theme, title, author or description to search for.
             """
+            nonlocal searches
+            searches += 1
+            if searches > MAX_SEARCHES:
+                return json.dumps({"error": "search limit reached: choose from what you found"})
+            if not checks.safe(query):  # a query leaves this server, so notes must not be in it
+                log("search_catalog", query, "not sent")
+                return json.dumps({"error": "not sent: describe the book in your own words"})
             try:
                 hits = cat.search_books(query, 10)
             except Exception as exc:  # let the model try another query
                 log("search_catalog", query, "search failed")
                 return json.dumps({"error": f"catalog search failed: {exc}"})
+            checks.remember(hits)
             names = _titles([h.title for h in hits])
             log("search_catalog", query, f"{len(hits)} found: {names}" if hits else "nothing")
             short = [  # the agent needs a gist, not the whole blurb or image links
@@ -209,7 +235,7 @@ def keep_unread(
     Returns (kept, dropped as read, dropped as a friend's pick). Set lookups, so
     O(books + friends + picks).
     """
-    read = {normalize_title(b.title) for b in books}
+    read = {normalize_title(b.title): b.title for b in books}
     friends = {normalize_title(t) for t in friend_titles}
     seen: set[str] = set()
     kept: list[Pick] = []
@@ -218,7 +244,7 @@ def keep_unread(
     for p in picks:
         key = normalize_title(p.title)
         if key in read:
-            dropped.append(p.title)
+            dropped.append(read[key])  # as my log spells it: visitors see this list
         elif key in friends:
             from_friends.append(p.title)
         elif key not in seen:
@@ -227,22 +253,36 @@ def keep_unread(
     return kept[:n], dropped, from_friends
 
 
-_LINK = re.compile(r"https?://|www\.|\b[\w-]+\.(com|net|org|io|xyz|ru|ly)\b", re.IGNORECASE)
-
-
-def is_safe(p: Pick) -> bool:
-    """Output check: a pick is shown on a public page, so no links and no essays.
+def is_safe(p: Pick, checks: OutputChecks) -> bool:
+    """Output check: a pick is shown on a public page, so no links, no private notes, no essays.
 
     The prompt asks for this too, but text injected through a tool result could
     override a prompt; it can't override this code.
     """
-    text = f"{p.title} {p.author} {p.reason}"
     return (
-        not _LINK.search(text)
+        checks.safe(p.title)
+        and checks.safe(p.author)
+        and checks.safe(p.reason)
         and len(p.title) <= 200
         and len(p.author) <= 120
         and len(p.reason) <= 400
     )
+
+
+def keep_real(picks: Sequence[Pick], checks: OutputChecks) -> tuple[list[Pick], list[str]]:
+    """Keep picks that a catalog search returned, under the catalog's own title and author.
+
+    So the reason is the only thing on the shelf that Claude writes freely.
+    """
+    kept: list[Pick] = []
+    unknown: list[str] = []
+    for p in picks:
+        book = checks.in_catalog(p.title, p.author)
+        if book is None:
+            unknown.append(p.title)
+        else:
+            kept.append(Pick(title=book.title, author=book.author, reason=p.reason))
+    return kept, unknown
 
 
 def recommend(
@@ -258,7 +298,8 @@ def recommend(
     fallbacks: bool = True,
 ) -> RunResult:
     n = n or settings.recommendations
-    tools, steps = build_tools(books, visitor_picks, catalog)
+    checks = OutputChecks(books)
+    tools, steps = build_tools(books, visitor_picks, catalog, checks)
     started = time.monotonic()
     runner = client.beta.messages.tool_runner(
         model=model or settings.recommender_model,
@@ -305,6 +346,8 @@ def recommend(
             )
         )
         final, asked = message, done
+        if message.stop_reason == "tool_use" and done - started > MAX_SECONDS:
+            raise RuntimeError(f"recommender still searching after {MAX_SECONDS} s")
     if final is None or final.stop_reason != "end_turn":
         raise RuntimeError(f"recommender stopped early: {final.stop_reason if final else None}")
     parsed = getattr(final, "parsed_output", None)
@@ -312,14 +355,23 @@ def recommend(
         text = next((b.text for b in final.content if b.type == "text"), "")
         parsed = Picks.model_validate_json(text)
     friend_titles = [str(v.get("title", "")) for v in visitor_picks]
-    unsafe = [p.title[:80] for p in parsed.picks if not is_safe(p)]
-    safe = [p for p in parsed.picks if is_safe(p)]
-    kept, dropped, from_friends = keep_unread(safe, books, n, friend_titles)
+    unknown: list[str] = []
+    candidates = parsed.picks
+    unread, dropped, from_friends = keep_unread(
+        [p for p in candidates if is_safe(p, checks)], books, len(candidates), friend_titles
+    )
+    if catalog is not None:  # without a catalog there is nothing to check against
+        unread, unknown = keep_real(unread, checks)
+    # The catalog's own spelling can differ from Claude's, so check that too.
+    kept = [p for p in unread if is_safe(p, checks)][:n]
+    unsafe = [p.title[:80] for p in [*candidates, *unread] if not is_safe(p, checks)]
     return RunResult(
         picks=kept,
         dropped_already_read=dropped,
         dropped_friend_picks=from_friends,
         dropped_unsafe=unsafe,
+        dropped_not_in_catalog=unknown,
+        answered_at=datetime.now(UTC),
         tool_calls=len(steps),
         input_tokens=sum(r.input_tokens for r in requests),
         output_tokens=sum(r.output_tokens for r in requests),

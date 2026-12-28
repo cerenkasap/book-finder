@@ -45,7 +45,7 @@ def test_agent_drops_books_already_read_and_friends_picks() -> None:
 
     # Friends' books have their own shelf, so the code removes them from Claude's picks.
     assert [p.title for p in result.picks] == ["Klara and the Sun"]
-    assert result.dropped_already_read == ["Piranesi (Special Edition)"]
+    assert result.dropped_already_read == ["Piranesi"]
     assert result.dropped_friend_picks == ["Jonathan Strange & Mr Norrell"]
     assert result.tool_calls == 2 and catalog.queries == ["quiet novels about memory"]
     assert (result.input_tokens, result.output_tokens) == (2000, 400)
@@ -159,6 +159,6 @@ def test_recommend_endpoint_saves_picks_for_the_shelf(monkeypatch: Any) -> None:
         run = shelf["pick_run"]
         assert run["model"] == "claude-sonnet-5-6" and run["tool_calls"] == len(run["steps"])
         assert run["cost_usd"] == 0.016  # (2000 * $4 + 400 * $20) per million tokens
-        assert run["dropped_already_read"] == ["Piranesi (Special Edition)"]
+        assert run["dropped_already_read"] == ["Piranesi"]
         assert [p["title"] for p in picks] == ["Klara and the Sun", "Jonathan Strange & Mr Norrell"]
         assert picks[0]["reason"].startswith("Same quiet ache")
