@@ -46,8 +46,9 @@ LEASE = timedelta(minutes=1)
 # A recommender run costs money, so it gives up early. A ping is free and worth more patience:
 # with the waits in worker.py, about three hours.
 MAX_ATTEMPTS = {RECOMMEND: 3, NOTIFY: 6}
-# Once the result is saved, only the free part (delivery) is left: about seven hours of tries.
-MAX_ATTEMPTS_WITH_RESULT = 10
+# Once the result is saved, only the free part (delivery) is left. With at most ten minutes
+# between tries (worker.py), this is about six hours.
+MAX_ATTEMPTS_WITH_RESULT = 40
 REPLACED = "a newer job took over"
 
 

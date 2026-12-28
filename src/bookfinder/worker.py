@@ -24,9 +24,16 @@ logger = logging.getLogger("bookfinder.worker")
 # Wait before the 2nd, 3rd and later attempts. Growing gaps give a struggling service time to
 # recover; the last one repeats.
 BACKOFF = (timedelta(minutes=1), timedelta(minutes=10), timedelta(hours=1))
+MAX_WAIT_WITH_RESULT = timedelta(minutes=10)
 RENEW_EVERY = LEASE / 5
 
 Handler = Callable[[Job], None]
+
+
+def wait_before_retry(job: Job) -> timedelta:
+    wait = BACKOFF[min(job.attempts, len(BACKOFF)) - 1]
+    # The result is saved and only needs handing over, which costs nothing: ask more often.
+    return wait if job.result is None else min(wait, MAX_WAIT_WITH_RESULT)
 
 
 class PermanentError(Exception):
@@ -91,7 +98,7 @@ def _run(
         logger.exception("job error id=%d attempt=%d", job.id, job.attempts)
         tracing.failed(span, exc)
         give_up = isinstance(exc, PermanentError) or job.attempts >= max_attempts(job)
-        retry_in = None if give_up else BACKOFF[min(job.attempts, len(BACKOFF)) - 1]
+        retry_in = None if give_up else wait_before_retry(job)
         error = str(exc)[:300] or type(exc).__name__
         ended = through_outage(lambda: queue.retry_or_fail(job, error, retry_in))
         if ended is not None and ended.status == "failed" and ended.error != REPLACED:
